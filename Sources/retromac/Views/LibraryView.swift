@@ -59,8 +59,10 @@ struct LibraryView: View {
                     .disabled(games.busy)
                     .accessibilityLabel("Add a console")
                 }
-                if let stats = app.libraryStats {
-                    Text(stats).foregroundStyle(Arcade.lavender.color)
+                HStack {
+                    if let stats = app.libraryStats { Text(stats).foregroundStyle(Arcade.lavender.color) }
+                    Spacer()
+                    Button("Show in Finder") { app.showGamesInFinder() }.buttonStyle(.arcadeLink)
                 }
 
                 if readOnly {
@@ -141,7 +143,7 @@ struct LibraryView: View {
 
                 NetworkLibrarySection(app: app)
 
-                DisclosureGroup("GAME DATABASES", isExpanded: $showDatabases) {
+                DisclosureGroup(isExpanded: $showDatabases) {
                     ArcadePanel {
                         ForEach(SystemID.allCases.filter { DatUpdater.sources[$0] != nil }, id: \.self) { system in
                             HStack {
@@ -170,9 +172,10 @@ struct LibraryView: View {
                         Text("Game databases name your games. They download from libretro-database on GitHub.")
                             .foregroundStyle(Arcade.lavender.color)
                     }
+                } label: {
+                    Text("GAME DATABASES").accessibilityLabel("Game databases")
                 }
                 .disclosureGroupStyle(.arcade)
-                .accessibilityLabel("Game databases")
             }
             .padding(.bottom, 16)
         }

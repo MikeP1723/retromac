@@ -15,7 +15,7 @@ struct NetworkLibrarySection: View {
     static let readOnlyNote = "retromac only reads from this folder. It never adds, moves, converts or deletes anything there. Multi-disc PS1 and Saturn games need their .m3u playlist, and .bin discs their .cue, already on the share."
 
     var body: some View {
-        DisclosureGroup("ADVANCED: NETWORK LIBRARY", isExpanded: $expanded) {
+        DisclosureGroup(isExpanded: $expanded) {
             ArcadePanel {
                 if let network = app.wizard.profile.networkLibrary {
                     Text("Games come from \(network.url.absoluteString.removingPercentEncoding ?? network.url.absoluteString).")
@@ -63,9 +63,10 @@ struct NetworkLibrarySection: View {
                 if let error { Text(error).foregroundStyle(Arcade.error.color) }
                 Text(Self.readOnlyNote).foregroundStyle(Arcade.lavender.color)
             }
+        } label: {
+            Text("ADVANCED: NETWORK LIBRARY").accessibilityLabel("Advanced: network library")
         }
         .disclosureGroupStyle(.arcade)
-        .accessibilityLabel("Advanced: network library")
     }
 
     /// The folder panel's sidebar lists servers under Network; the picked folder's share address is filled in.

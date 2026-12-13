@@ -176,7 +176,7 @@ struct ArcadeDisclosureStyle: DisclosureGroupStyle {
         VStack(alignment: .leading, spacing: 10) {
             Button { withAnimation(.easeOut(duration: 0.15)) { configuration.isExpanded.toggle() } } label: {
                 HStack(spacing: 10) {
-                    Text(configuration.isExpanded ? "▼" : "▶").font(Arcade.pixel(9))
+                    Text(configuration.isExpanded ? "▼" : "▶").font(Arcade.pixel(9)).accessibilityHidden(true)
                     configuration.label.font(Arcade.pixel(10))
                 }
                 .foregroundStyle(Arcade.lavender.color)

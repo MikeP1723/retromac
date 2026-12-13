@@ -13,8 +13,11 @@ struct HomeView: View {
         return "\(games.formatted()) GAME\(games == 1 ? "" : "S") · \(consoles) CONSOLE\(consoles == 1 ? "" : "S")"
     }
 
-    /// Counts are only meaningful once the library is reachable.
-    private var libraryReachable: Bool { app.networkStatus == .local || app.networkStatus == .connected }
+    /// Counts are only meaningful once the library is reachable and has been counted
+    /// (a big local library takes a moment; until then it isn't "no games").
+    private var libraryReachable: Bool {
+        (app.networkStatus == .local || app.networkStatus == .connected) && app.libraryStats != nil
+    }
 
     private var updateCount: Int {
         (updates.plan?.updates.count ?? 0) + (updates.plan?.retromacUpdate == nil ? 0 : 1)

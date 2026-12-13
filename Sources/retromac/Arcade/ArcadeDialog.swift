@@ -22,7 +22,15 @@ private struct ArcadeDialog: ViewModifier {
     let buttons: [ArcadeDialogButton]
 
     func body(content: Content) -> some View {
-        content.overlay {
+        // Everything behind the dialog is inert and hidden from VoiceOver while it's up, as with a system alert;
+        // that also takes away any default-button shortcut underneath, so Return reaches the dialog.
+        content
+            .disabled(isPresented)
+            .accessibilityHidden(isPresented)
+            .onChange(of: isPresented) { _, shown in
+                if shown { AccessibilityNotification.Announcement(title).post() }
+            }
+            .overlay {
             if isPresented {
                 ZStack {
                     Color.black.opacity(0.6)
