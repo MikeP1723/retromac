@@ -52,6 +52,7 @@ struct RootView: View {
             case .library: LibraryView(app: app, games: app.games)
             }
         }
+        .background { ArcadeBackground() }
         .sheet(isPresented: $updates.showSheet) { UpdatesView(model: updates) }
     }
 }

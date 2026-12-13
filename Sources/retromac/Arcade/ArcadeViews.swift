@@ -35,8 +35,12 @@ struct ArcadeScreen<Header: View, Content: View, Footer: View>: View {
     let header: Header
     let content: Content
     let footer: Footer
+    /// Vertically centre the content when it's shorter than the window (Home, Migration).
+    var centered = false
 
-    init(@ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+    init(centered: Bool = false, @ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content,
+         @ViewBuilder footer: () -> Footer) {
+        self.centered = centered
         self.header = header()
         self.content = content()
         self.footer = footer()
@@ -45,11 +49,14 @@ struct ArcadeScreen<Header: View, Content: View, Footer: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             header.padding(.horizontal, 28).padding(.vertical, 16)
-            ScrollView {
-                content
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            GeometryReader { proxy in
+                ScrollView {
+                    content
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: centered ? proxy.size.height : nil,
+                               alignment: centered ? .center : .topLeading)
+                }
             }
             footer.padding(.horizontal, 28).padding(.vertical, 16)
         }
@@ -59,8 +66,8 @@ struct ArcadeScreen<Header: View, Content: View, Footer: View>: View {
 }
 
 extension ArcadeScreen where Footer == EmptyView {
-    init(@ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content) {
-        self.init(header: header, content: content, footer: { EmptyView() })
+    init(centered: Bool = false, @ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content) {
+        self.init(centered: centered, header: header, content: content, footer: { EmptyView() })
     }
 }
 
