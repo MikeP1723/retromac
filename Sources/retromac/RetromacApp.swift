@@ -110,8 +110,9 @@ struct WizardView: View {
                         .disabled(model.busy)
                         .accessibilityLabel("Next")
                 } else {
+                    // Pink once there's nothing left to install; until then INSTALL & APPLY is the main action.
                     Button("CONTINUE ▶") { app.screen = .home }
-                        .buttonStyle(.arcadePrimary)
+                        .buttonStyle(model.applied ? .arcadePrimary : .arcadeSecondary)
                         .disabled(model.busy || !(model.applied || app.isSetUp))
                         .accessibilityLabel("Continue")
                 }
