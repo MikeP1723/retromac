@@ -30,7 +30,7 @@ struct SwitchSetupCard: View {
                         message = model.confirmSwitchSetup()
                         refresh()
                     }
-                    .buttonStyle(.arcadePrimary)
+                    .buttonStyle(.arcadeSecondary)
                     .accessibilityLabel("Done")
                 }
                 .disabled(status == .notInstalled)

@@ -24,7 +24,7 @@ struct UpdatesView: View {
                             Text("retromac \(model.appVersion) → \(update.version)")
                             Spacer()
                             Button("UPDATE & RELAUNCH") { Task { await model.updateSelf() } }
-                                .buttonStyle(.arcadePrimary)
+                                .buttonStyle(.arcadeSecondary)
                                 .disabled(model.busy)
                                 .accessibilityLabel("Update and relaunch")
                         }
@@ -85,9 +85,9 @@ struct UpdatesView: View {
                     .buttonStyle(.arcadeSecondary)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityLabel("Close")
-                // Pink unless retromac's own update above already is the main action.
+                // Pink on the button Return presses.
                 Button("UPDATE SELECTED") { Task { await model.applySelected() } }
-                    .buttonStyle(model.plan?.retromacUpdate == nil ? .arcadePrimary : .arcadeSecondary)
+                    .buttonStyle(.arcadePrimary)
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.busy || model.selected.isEmpty || model.plan?.blockedByMinAppVersion != nil)
                     .accessibilityLabel("Update selected")

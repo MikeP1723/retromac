@@ -40,7 +40,8 @@ struct ConsoleStep: View {
             if enabled.wrappedValue {
                 onRows
             } else if turnedOff && !relaxedSettings.isEmpty {
-                ArcadePanel("You may want to turn these back on") {
+                ArcadePanel("Relaxed settings") {
+                    Text("You may want to turn these back on:").foregroundStyle(Arcade.lavender.color)
                     ForEach(relaxedSettings, id: \.title) { row in
                         ArcadeRow(row.title) { settingsButton(row.button, row.pane) }
                     }
@@ -61,7 +62,7 @@ struct ConsoleStep: View {
     }
 
     @ViewBuilder private var onRows: some View {
-        ArcadePanel("Log in automatically") {
+        ArcadePanel("Auto login") {
             Text(autoLoginStatus).foregroundStyle(Arcade.text.color)
             Text("Without this, you'll see the login screen when the Mac starts. Turning off FileVault lets anyone who has this Mac read what's on its disk. retromac doesn't change these settings — you choose in System Settings.")
                 .foregroundStyle(Arcade.lavender.color)
@@ -71,7 +72,7 @@ struct ConsoleStep: View {
                 settingsButton("Open Users & Groups", .usersAndGroups)
             }
         }
-        ArcadePanel("Skip the password when waking") {
+        ArcadePanel("Password on wake") {
             Text(passwordStatus).foregroundStyle(Arcade.text.color)
             Text("Without this, waking the Mac shows a password prompt. With it, anyone at the TV can get into this Mac account.")
                 .foregroundStyle(Arcade.lavender.color)

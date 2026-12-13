@@ -8,7 +8,7 @@ struct ApplyStep: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Button("INSTALL & APPLY") { Task { await model.installAndApply() } }
-                    .buttonStyle(model.applied ? .arcadeSecondary : .arcadePrimary)
+                    .buttonStyle(.arcadePrimary)
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.busy || model.loadError != nil)
                     .accessibilityLabel("Install and apply")
@@ -30,7 +30,9 @@ struct ApplyStep: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
             }
-            .frame(minHeight: 240)
+            // A fixed height so the log scrolls in place and new lines (errors included) stay in view.
+            .frame(height: 240)
+            .defaultScrollAnchor(.bottom)
             .background(Arcade.bgBottom.color, in: RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Arcade.panelBorder.color, lineWidth: 2))
         }
