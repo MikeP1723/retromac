@@ -169,3 +169,26 @@ struct ArcadeProgressStyle: ProgressViewStyle {
 extension ProgressViewStyle where Self == ArcadeProgressStyle {
     static var arcade: ArcadeProgressStyle { ArcadeProgressStyle() }
 }
+
+/// A pixel-font heading with a ▶/▼ marker that shows or hides the content.
+struct ArcadeDisclosureStyle: DisclosureGroupStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { withAnimation(.easeOut(duration: 0.15)) { configuration.isExpanded.toggle() } } label: {
+                HStack(spacing: 10) {
+                    Text(configuration.isExpanded ? "▼" : "▶").font(Arcade.pixel(9))
+                    configuration.label.font(Arcade.pixel(10))
+                }
+                .foregroundStyle(Arcade.lavender.color)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+            if configuration.isExpanded { configuration.content }
+        }
+    }
+}
+
+extension DisclosureGroupStyle where Self == ArcadeDisclosureStyle {
+    static var arcade: ArcadeDisclosureStyle { ArcadeDisclosureStyle() }
+}
