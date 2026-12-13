@@ -65,21 +65,10 @@ struct WizardView: View {
         ArcadeScreen {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
-                    ForEach(WizardModel.Step.allCases, id: \.self) { step in
-                        let current = step == model.step
-                        Button { model.step = step } label: {
-                            Text(step.stageTitle)
-                                .font(Arcade.pixel(9))
-                                .foregroundStyle(current ? Arcade.bgBottom.color : Arcade.lavender.color)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 8)
-                                .background(current ? Arcade.teal.color : Arcade.panel.color, in: RoundedRectangle(cornerRadius: 3))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(model.busy)
-                        .accessibilityLabel(step.title)
-                        .accessibilityAddTraits(current ? .isSelected : [])
+                    // Every stage's name when they fit; otherwise numbers, with the current stage named.
+                    ViewThatFits(in: .horizontal) {
+                        stageBar(compact: false)
+                        stageBar(compact: true)
                     }
                     Spacer(minLength: 8)
                     if app.isSetUp {
@@ -126,6 +115,29 @@ struct WizardView: View {
                         .disabled(model.busy || !(model.applied || app.isSetUp))
                         .accessibilityLabel("Continue")
                 }
+            }
+        }
+    }
+
+    private func stageBar(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            ForEach(WizardModel.Step.allCases, id: \.self) { step in
+                let current = step == model.step
+                Button { model.step = step } label: {
+                    Text(compact && !current ? "\(step.rawValue + 1)" : step.stageTitle)
+                        .font(Arcade.pixel(9))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .foregroundStyle(current ? Arcade.bgBottom.color : Arcade.lavender.color)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(current ? Arcade.teal.color : Arcade.panel.color, in: RoundedRectangle(cornerRadius: 3))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.busy)
+                .accessibilityLabel(step.title)
+                .accessibilityAddTraits(current ? .isSelected : [])
             }
         }
     }

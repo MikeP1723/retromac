@@ -123,9 +123,10 @@ struct ArcadeTitle: View {
 struct ArcadeSegmented<Value: Hashable>: View {
     let label: String
     @Binding var selection: Value
-    let options: [(value: Value, title: String)]
+    /// `title` is shown in the pixel font; `spoken` is what VoiceOver says.
+    let options: [(value: Value, title: String, spoken: String)]
 
-    init(_ label: String, selection: Binding<Value>, options: [(value: Value, title: String)]) {
+    init(_ label: String, selection: Binding<Value>, options: [(value: Value, title: String, spoken: String)]) {
         self.label = label
         _selection = selection
         self.options = options
@@ -149,7 +150,7 @@ struct ArcadeSegmented<Value: Hashable>: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(option.title.capitalized)
+                    .accessibilityLabel(option.spoken)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }

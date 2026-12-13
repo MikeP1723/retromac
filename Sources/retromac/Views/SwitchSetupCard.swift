@@ -16,31 +16,37 @@ struct SwitchSetupCard: View {
             step(1, "Install Ryubing", done: status != .notInstalled) {
                 if status == .notInstalled {
                     Link("Get Ryubing", destination: URL(string: "https://ryubing.org")!)
-                    Text(Ryubing.installStep).font(.caption).foregroundStyle(.secondary)
+                        .foregroundStyle(Arcade.teal.color)
+                    Text(Ryubing.installStep).foregroundStyle(Arcade.lavender.color)
                 }
             }
             step(2, "Set up Ryubing", done: confirmed) {
-                Text(Ryubing.setupStep).font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Button("Open Ryubing") { NSWorkspace.shared.open(model.paths.ryubingApp) }
-                    Button("Done") {
+                Text(Ryubing.setupStep).foregroundStyle(Arcade.lavender.color)
+                HStack(spacing: 12) {
+                    Button("OPEN RYUBING") { NSWorkspace.shared.open(model.paths.ryubingApp) }
+                        .buttonStyle(.arcadeSecondary)
+                        .accessibilityLabel("Open Ryubing")
+                    Button("DONE") {
                         message = model.confirmSwitchSetup()
                         refresh()
                     }
+                    .buttonStyle(.arcadePrimary)
+                    .accessibilityLabel("Done")
                 }
                 .disabled(status == .notInstalled)
                 if let message {
-                    Text(message).font(.caption).foregroundStyle(.orange)
+                    Text(message).foregroundStyle(Arcade.gold.color)
                 }
             }
             if confirmed, message == nil, let ready = readyText {
                 step(3, "Ready", done: applied) {
-                    Text(ready).font(.caption).foregroundStyle(status == .ready ? Color.secondary : Color.orange)
+                    Text(ready).foregroundStyle(status == .ready ? Arcade.lavender.color : Arcade.gold.color)
                 }
             }
         }
-        .padding(10)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .padding(12)
+        .background(Arcade.bgBottom.color, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Arcade.panelBorder.color, lineWidth: 1))
         .onAppear(perform: refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }
@@ -65,7 +71,7 @@ struct SwitchSetupCard: View {
     private func step(_ n: Int, _ title: String, done: Bool, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label("\(n). \(title)", systemImage: done ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(done ? Color.green : Color.primary)
+                .foregroundStyle(done ? Arcade.teal.color : Arcade.text.color)
             content()
         }
     }

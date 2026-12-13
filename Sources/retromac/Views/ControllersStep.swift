@@ -6,27 +6,28 @@ struct ControllersStep: View {
     @Bindable var model: WizardModel
 
     var body: some View {
-        Form {
-            Section("Connected controllers") {
+        VStack(alignment: .leading, spacing: 16) {
+            ArcadePanel("Connected controllers") {
                 if model.profile.controllers.isEmpty {
                     Text("No controllers found — pair one in System Settings › Bluetooth, then it appears here.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Arcade.lavender.color)
                 }
                 ForEach(Array(model.profile.controllers.enumerated()), id: \.offset) { index, pad in
-                    LabeledContent("Player \(index + 1)", value: pad.deviceName)
+                    ArcadeRow("Player \(index + 1)", pad.deviceName)
                 }
             }
-            Section {
+            ArcadePanel("Face buttons") {
                 Picker("Face buttons", selection: $model.profile.facePolicy) {
                     Text("Match button position").tag(FacePolicy.position)
                     Text("Match button label (Xbox pads)").tag(FacePolicy.label)
                 }
                 .pickerStyle(.radioGroup)
-            } footer: {
+                .labelsHidden()
+                .foregroundStyle(Arcade.text.color)
+                .tint(Arcade.teal.color)
                 Text("Label matching applies only when every connected pad is an Xbox controller.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Arcade.lavender.color)
             }
         }
-        .formStyle(.grouped)
     }
 }

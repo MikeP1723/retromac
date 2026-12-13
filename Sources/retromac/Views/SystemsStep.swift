@@ -6,37 +6,38 @@ struct SystemsStep: View {
     @Bindable var model: WizardModel
 
     var body: some View {
-        Form {
-            Section("Set up these systems") {
-                ForEach((try? Manifest.bundled())?.installableSystems ?? [], id: \.self) { system in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Toggle(system.displayName, isOn: Binding(
-                            get: { model.profile.systems.contains(system) },
-                            set: { on in
-                                if on { model.profile.systems.insert(system) } else { model.profile.systems.remove(system) }
-                            }))
-                        if let caption = biosCaption(system) {
-                            Text(caption).font(.caption).foregroundStyle(.secondary)
-                        }
-                        if (try? Manifest.bundled())?.needsRosetta(system) == true {
-                            Text(Rosetta.warning).font(.caption).foregroundStyle(.orange)
-                        }
+        ArcadePanel("Set up these systems") {
+            ForEach((try? Manifest.bundled())?.installableSystems ?? [], id: \.self) { system in
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle(system.displayName, isOn: Binding(
+                        get: { model.profile.systems.contains(system) },
+                        set: { on in
+                            if on { model.profile.systems.insert(system) } else { model.profile.systems.remove(system) }
+                        }))
+                        .toggleStyle(.arcade)
+                    if let caption = biosCaption(system) {
+                        Text(caption).foregroundStyle(Arcade.lavender.color)
+                    }
+                    if (try? Manifest.bundled())?.needsRosetta(system) == true {
+                        Text(Rosetta.warning).foregroundStyle(Arcade.gold.color)
                     }
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Toggle(SystemID.switch.displayName, isOn: Binding(
-                        get: { model.profile.systems.contains(.switch) },
-                        set: { on in
-                            if on { model.profile.systems.insert(.switch) } else { model.profile.systems.remove(.switch) }
-                        }))
-                    Text(Ryubing.warning).font(.caption).foregroundStyle(.orange)
-                    if model.profile.systems.contains(.switch) {
-                        SwitchSetupCard(model: model).padding(.top, 6)
-                    }
+                .padding(.vertical, 4)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle(SystemID.switch.displayName, isOn: Binding(
+                    get: { model.profile.systems.contains(.switch) },
+                    set: { on in
+                        if on { model.profile.systems.insert(.switch) } else { model.profile.systems.remove(.switch) }
+                    }))
+                    .toggleStyle(.arcade)
+                Text(Ryubing.warning).foregroundStyle(Arcade.gold.color)
+                if model.profile.systems.contains(.switch) {
+                    SwitchSetupCard(model: model).padding(.top, 6)
                 }
             }
+            .padding(.vertical, 4)
         }
-        .formStyle(.grouped)
         .task { bios = BiosStatus.present(in: model.paths.retroarchSystem) }
     }
 
