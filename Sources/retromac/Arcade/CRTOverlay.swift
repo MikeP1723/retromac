@@ -38,9 +38,10 @@ private struct CRTOverlay: ViewModifier {
             RadialGradient(colors: [Arcade.pink.color.opacity(0.08 * p.glow), .clear],
                            center: UnitPoint(x: 0.75, y: 0.7), startRadius: 0, endRadius: 600)
                 .blendMode(.screen)
-            // Darkened corners, like the edge of a tube.
-            RadialGradient(colors: [.clear, .black.opacity(p.vignette)],
-                           center: .center, startRadius: 250, endRadius: 900)
+            // Darkened corners, like the edge of a tube. Sized to the window, so the corners reach
+            // exactly `vignette` at any window size.
+            EllipticalGradient(colors: [.clear, .black.opacity(p.vignette)],
+                               center: .center, startRadiusFraction: 0.5, endRadiusFraction: 0.72)
         }
     }
 }
