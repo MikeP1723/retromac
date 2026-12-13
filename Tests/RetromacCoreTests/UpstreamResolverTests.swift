@@ -45,3 +45,22 @@ let githubBody = #"""
     #expect(UpstreamResolver.endpoint(libretro).absoluteString == "https://buildbot.libretro.com/stable/")
     #expect(UpstreamResolver.endpoint(github).absoluteString == "https://api.github.com/repos/dolphin-emu/dolphin/releases/latest")
 }
+
+let esdePage = Upstream(kind: .pageLink, project: "https://es-de.org/",
+                        assetPattern: #"https://packages\.es-de\.org/release/([0-9.]+)/ES-DE_\1-arm64\.dmg"#)
+// Trimmed from es-de.org on 2026-12-12, plus an older and a newer link.
+let esdePageBody = #"""
+<a href="https://packages.es-de.org/release/3.5.0/ES-DE_3.5.0-x64.dmg">
+<a href="https://packages.es-de.org/release/3.5.0/ES-DE_3.5.0-arm64.dmg">
+<a href="https://packages.es-de.org/release/3.10.0/ES-DE_3.10.0-arm64.dmg">
+<a href="https://packages.es-de.org/release/3.4.0/ES-DE_3.4.0-arm64.dmg">
+"""#
+
+@Test func resolvesNewestPageLink() {
+    #expect(UpstreamResolver.resolve(esdePage, body: Data(esdePageBody.utf8)) == Candidate(
+        version: "3.10.0", url: URL(string: "https://packages.es-de.org/release/3.10.0/ES-DE_3.10.0-arm64.dmg")!))
+    #expect(UpstreamResolver.endpoint(esdePage).absoluteString == "https://es-de.org/")
+}
+@Test func pageWithoutAMatchingLinkResolvesNil() {
+    #expect(UpstreamResolver.resolve(esdePage, body: Data(#"<a href="https://packages.es-de.org/release/3.5.0/ES-DE_3.5.0-x64.dmg">"#.utf8)) == nil)
+}

@@ -18,14 +18,14 @@
     {
       "id": "esde",
       "version": "3.5.0",
-      "url": "https://gitlab.com/es-de/emulationstation-de/-/package_files/357717468/download",
+      "url": "https://packages.es-de.org/release/3.5.0/ES-DE_3.5.0-arm64.dmg",
       "sha256": "060bd289fa17f8f07bac2eb688698047f7be79b80495983f08580b5f1a046e1e",
       "license": "MIT",
       "arch": "arm64",
       "rosetta": false,
       "appName": "ES-DE.app",
-      "upstream": { "kind": "gitlabRelease", "project": "es-de/emulationstation-de",
-                    "assetPattern": "^ES-DE_.*-arm64\\.dmg$" }
+      "upstream": { "kind": "pageLink", "project": "https://es-de.org/",
+                    "assetPattern": "https://packages\\.es-de\\.org/release/([0-9.]+)/ES-DE_\\1-arm64\\.dmg" }
     }
 ,
     {

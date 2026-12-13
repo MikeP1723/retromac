@@ -18,7 +18,7 @@ public enum LicensePolicy {
 }
 
 public enum ManifestPolicy {
-    public static let allowedHosts: Set<String> = ["buildbot.libretro.com", "gitlab.com", "github.com", "dl.dolphin-emu.org"]
+    public static let allowedHosts: Set<String> = ["buildbot.libretro.com", "gitlab.com", "github.com", "dl.dolphin-emu.org", "packages.es-de.org"]
     /// libretro publishes macOS cores only at mutable `latest/` URLs, so these may be unpinned.
     static let unpinnedCoreHost = "buildbot.libretro.com"
     /// retromac only ever updates itself from its own repository's releases.

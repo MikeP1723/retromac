@@ -8,12 +8,13 @@ public enum Arch: String, Codable, Sendable {
 /// Where `retromac-tool check-upstream` looks for newer builds.
 public struct Upstream: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        case githubRelease, gitlabRelease, libretroStable
+        case githubRelease, gitlabRelease, libretroStable, pageLink
     }
 
     public var kind: Kind
     public var project: String
-    /// A regex over asset names (GitHub/GitLab) or a URL template with `{version}` (libretro).
+    /// A regex over asset names (GitHub/GitLab), a URL template with `{version}` (libretro), or a regex
+    /// over the page at `project` whose first capture is the version (pageLink).
     public var assetPattern: String
 
     public init(kind: Kind, project: String, assetPattern: String) {
