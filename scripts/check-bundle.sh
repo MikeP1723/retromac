@@ -25,5 +25,12 @@ for resources in "$app/Contents/Resources" "$app/Contents/Library/LoginItems/ret
         fi
     done
 done
+# The arcade pixel font and the licence it ships under.
+for file in PressStart2P-Regular.ttf OFL-PressStart2P.txt; do
+    if [[ ! -s "$app/Contents/Resources/$file" ]]; then
+        echo "error: $app/Contents/Resources/$file is missing" >&2
+        exit 1
+    fi
+done
 codesign --verify --deep --strict "$app"
 echo "$app is release $version"

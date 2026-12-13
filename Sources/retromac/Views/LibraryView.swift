@@ -15,132 +15,170 @@ struct LibraryView: View {
     /// A network library is read-only: nothing is imported or converted there.
     private var readOnly: Bool { app.wizard.profile.isLibraryReadOnly }
 
+    private var consoles: [(system: SystemID, count: Int)] {
+        SystemID.allCases.compactMap { system in games.librarySystems[system].map { (system, $0) } }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        ArcadeScreen {
             HStack {
-                Button { app.screen = .home } label: { Label("Home", systemImage: "chevron.left") }
+                Button { app.screen = .home } label: { Text("◀ HOME") }
+                    .buttonStyle(.arcadeSecondary)
                     .disabled(games.busy)
+                    .accessibilityLabel("Home")
                 Spacer()
-                Text("Library").font(.title2).fontWeight(.semibold)
+                ArcadeTitle("GAME LIBRARY")
                 Spacer()
-                Button("Show in Finder") { app.showGamesInFinder() }
+                let total = consoles.reduce(0) { $0 + $1.count }
+                Text(total > 0 ? "HI-SCORE \(total.formatted())" : " ")
+                    .font(Arcade.pixel(10))
+                    .foregroundStyle(Arcade.gold.color)
+                    .accessibilityLabel("\(total) games")
+                    .accessibilityHidden(total == 0)
             }
-
-            GroupBox {
-                VStack(alignment: .leading, spacing: 4) {
-                    if games.librarySystems.isEmpty {
-                        Text("No games yet. Import a folder of games to get started.").foregroundStyle(.secondary)
+        } content: {
+            VStack(alignment: .leading, spacing: 18) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
+                    ForEach(consoles, id: \.system) { entry in
+                        ConsoleTile(system: entry.system, count: entry.count)
                     }
-                    ForEach(SystemID.allCases.filter { games.librarySystems[$0] != nil }, id: \.self) { system in
-                        HStack {
-                            Text(system.displayName)
-                            Spacer()
-                            Text("\(games.librarySystems[system] ?? 0)").foregroundStyle(.secondary)
-                        }
+                    Button {
+                        app.wizard.step = .systems
+                        app.screen = .wizard
+                    } label: {
+                        Text("+ ADD A\nCONSOLE")
+                            .font(Arcade.pixel(10))
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(6)
+                            .foregroundStyle(Arcade.lavender.color)
+                            .frame(maxWidth: .infinity, minHeight: 96)
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Arcade.panelBorder.color, style: StrokeStyle(lineWidth: 2, dash: [6])))
+                            .contentShape(Rectangle())
                     }
-                    if let stats = app.libraryStats { Text(stats).font(.caption).foregroundStyle(.secondary) }
+                    .buttonStyle(.plain)
+                    .disabled(games.busy)
+                    .accessibilityLabel("Add a console")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if readOnly {
-                Text("Games come from your network library, so Add Games is off. Turn the network library off to add games here.")
-                    .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 12) {
-                Button { chooseFolder() } label: {
-                    Label("Import Folder…", systemImage: "folder.badge.plus").frame(minWidth: 160)
+                HStack {
+                    if let stats = app.libraryStats { Text(stats).foregroundStyle(Arcade.lavender.color) }
+                    Spacer()
+                    Button("Show in Finder") { app.showGamesInFinder() }.buttonStyle(.arcadeLink)
                 }
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
-                .disabled(games.busy || readOnly)
-                Button("Choose Files…") { chooseFiles() }.disabled(games.busy || readOnly)
-                Spacer()
-            }
 
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [6]))
-                .foregroundStyle(targeted ? Color.accentColor : .secondary)
-                .background(targeted ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(Text("…or drop games, folders or .zip files here").foregroundStyle(.secondary))
-                .frame(height: 70)
+                if readOnly {
+                    Text("Games come from your network library, so Add Games is off. Turn the network library off to add games here.")
+                        .foregroundStyle(Arcade.lavender.color)
+                }
+
+                VStack(spacing: 8) {
+                    Text("INSERT GAMES")
+                        .font(Arcade.pixel(16))
+                        .foregroundStyle(Arcade.teal.color)
+                        .shadow(color: Arcade.teal.color.opacity(0.6), radius: 6)
+                    Text("Drop games, folders or .zip files here").foregroundStyle(Arcade.lavender.color)
+                }
+                .frame(maxWidth: .infinity, minHeight: 110)
+                .background(Arcade.teal.color.opacity(targeted ? 0.16 : 0.05), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(Arcade.teal.color.opacity(targeted ? 1 : 0.7), style: StrokeStyle(lineWidth: 3, dash: [8, 6])))
                 .opacity(readOnly ? 0.4 : 1)
                 .dropDestination(for: URL.self) { urls, _ in
                     guard !games.committing, !games.updatingDats, !readOnly else { return false }
                     Task { await games.analyze(urls) }
                     return true
                 } isTargeted: { targeted = $0 }
+                .accessibilityElement(children: .combine)
 
-            if let progress = games.scanProgress {
-                HStack {
-                    if progress.total > 0 {
-                        ProgressView(value: Double(progress.scanned), total: Double(max(progress.total, 1)))
-                        Text("Scanning \(progress.scanned.formatted()) of \(progress.total.formatted()) files…")
-                            .foregroundStyle(.secondary).monospacedDigit()
-                    } else {
-                        ProgressView().controlSize(.small)
-                        Text("Looking for games…").foregroundStyle(.secondary)
-                    }
-                    Button("Cancel") { games.cancel() }
+                HStack(spacing: 14) {
+                    Button { chooseFolder() } label: { Label("IMPORT FOLDER", systemImage: "folder.badge.plus") }
+                        .buttonStyle(.arcadePrimary)
+                        .disabled(games.busy || readOnly)
+                        .accessibilityLabel("Import folder")
+                    Button("CHOOSE FILES") { chooseFiles() }
+                        .buttonStyle(.arcadeSecondary)
+                        .disabled(games.busy || readOnly)
+                        .accessibilityLabel("Choose files")
+                    Spacer()
                 }
-            } else if let summary = games.summary {
-                SummaryCard(summary: summary, games: games, enabled: app.wizard.profile.systems, showDetails: $showDetails)
-            }
 
-            if let message = games.message {
-                Text(message).foregroundStyle(message.hasPrefix("Not enough") ? .red : .secondary)
-            }
+                if let progress = games.scanProgress {
+                    HStack(spacing: 12) {
+                        if progress.total > 0 {
+                            ProgressView(value: Double(progress.scanned), total: Double(max(progress.total, 1)))
+                                .progressViewStyle(.arcade)
+                            Text("Scanning \(progress.scanned.formatted()) of \(progress.total.formatted()) files…")
+                                .foregroundStyle(Arcade.lavender.color).monospacedDigit()
+                        } else {
+                            ProgressView().progressViewStyle(.arcade)
+                            Text("Looking for games…").foregroundStyle(Arcade.lavender.color)
+                        }
+                        Button("CANCEL") { games.cancel() }
+                            .buttonStyle(.arcadeSecondary)
+                            .accessibilityLabel("Cancel")
+                    }
+                } else if let summary = games.summary {
+                    SummaryCard(summary: summary, games: games, enabled: app.wizard.profile.systems, showDetails: $showDetails)
+                }
 
-            if !readOnly, games.convertibleCount > 0 || games.converting {
-                GroupBox {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Button("Shrink disc games") { Task { await games.convertToCHD() } }
+                if let message = games.message {
+                    Text(message).foregroundStyle(message.hasPrefix("Not enough") ? Arcade.error.color : Arcade.lavender.color)
+                }
+
+                if !readOnly, games.convertibleCount > 0 || games.converting {
+                    ArcadePanel("Save space") {
+                        HStack(spacing: 12) {
+                            Button("SHRINK DISC GAMES") { Task { await games.convertToCHD() } }
+                                .buttonStyle(.arcadeSecondary)
                                 .disabled(games.busy)
+                                .accessibilityLabel("Shrink disc games")
                             if let progress = games.convertProgress {
-                                ProgressView().controlSize(.small)
-                                Text(progress).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                ProgressView().progressViewStyle(.arcade)
+                                Text(progress).foregroundStyle(Arcade.lavender.color).lineLimit(1).truncationMode(.middle)
                             }
                         }
                         Text("Converts PlayStation and Saturn discs to CHD, which usually takes about half the space. The first time, retromac installs the chdman tool with Homebrew. Each game takes a minute or two.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .foregroundStyle(Arcade.lavender.color)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            }
 
-            Spacer(minLength: 0)
+                NetworkLibrarySection(app: app)
 
-            NetworkLibrarySection(app: app)
-
-            DisclosureGroup("Game Databases", isExpanded: $showDatabases) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(SystemID.allCases.filter { DatUpdater.sources[$0] != nil }, id: \.self) { system in
-                        HStack {
-                            Text(system.displayName)
-                            Spacer()
-                            if let dat = games.dats[system] {
-                                let date = games.updated(system).map { " · updated \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
-                                Text("\((dat.entries.count + dat.serials.count).formatted()) entries\(date)").foregroundStyle(.secondary)
-                            } else {
-                                Text("Not downloaded").foregroundStyle(.secondary)
+                DisclosureGroup(isExpanded: $showDatabases) {
+                    ArcadePanel {
+                        ForEach(SystemID.allCases.filter { DatUpdater.sources[$0] != nil }, id: \.self) { system in
+                            HStack {
+                                Text(system.displayName)
+                                Spacer()
+                                if let dat = games.dats[system] {
+                                    let date = games.updated(system).map { " · updated \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
+                                    Text("\((dat.entries.count + dat.serials.count).formatted()) entries\(date)").foregroundStyle(Arcade.lavender.color)
+                                } else {
+                                    Text("Not downloaded").foregroundStyle(Arcade.lavender.color)
+                                }
                             }
                         }
+                        HStack(spacing: 12) {
+                            Button("UPDATE DATABASES") { Task { await games.updateDats() } }
+                                .buttonStyle(.arcadeSecondary)
+                                .disabled(games.busy)
+                                .accessibilityLabel("Update game databases")
+                            Button("IMPORT DAT FILES") { chooseDats() }
+                                .buttonStyle(.arcadeSecondary)
+                                .disabled(games.busy)
+                                .accessibilityLabel("Import DAT files")
+                            if let progress = games.datProgress { Text(progress).foregroundStyle(Arcade.lavender.color) }
+                            if let error = games.datError { Text(error).foregroundStyle(Arcade.error.color) }
+                        }
+                        Text("Game databases name your games. They download from libretro-database on GitHub.")
+                            .foregroundStyle(Arcade.lavender.color)
                     }
-                    HStack {
-                        Button("Update Game Databases") { Task { await games.updateDats() } }.disabled(games.busy)
-                        Button("Import DAT Files…") { chooseDats() }.disabled(games.busy)
-                        if let progress = games.datProgress { Text(progress).foregroundStyle(.secondary) }
-                        if let error = games.datError { Text(error).foregroundStyle(.red) }
-                    }
-                    Text("Game databases name your games. They download from libretro-database on GitHub.")
-                        .font(.caption).foregroundStyle(.secondary)
+                } label: {
+                    Text("GAME DATABASES").accessibilityLabel("Game databases")
                 }
-                .padding(.top, 4)
+                .disclosureGroupStyle(.arcade)
             }
+            .padding(.bottom, 16)
         }
-        .padding()
         .task {
             await app.refreshLibraryStats()
             games.refreshConvertible()
@@ -187,26 +225,33 @@ private struct SummaryCard: View {
     @Binding var showDetails: Bool
 
     var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(headline).font(.headline)
-                Text(detail).foregroundStyle(.secondary)
-                HStack {
-                    DisclosureGroup("Show details", isExpanded: $showDetails) { EmptyView() }.fixedSize()
-                    Spacer()
-                    Button("Clear") { games.clear() }.disabled(games.busy)
-                    Button("Import All") { Task { await games.commit() } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(games.toAdd == 0 || games.busy || games.readOnly())
-                }
-                if showDetails {
-                    List(games.candidates) { item in
-                        CandidateRow(item: item, enabledSystems: enabled, installable: games.installable)
-                    }
-                    .frame(minHeight: 160)
-                }
+        ArcadePanel {
+            Text(headline).font(Arcade.body(15).weight(.semibold))
+            Text(detail).foregroundStyle(Arcade.lavender.color)
+            HStack(spacing: 12) {
+                DisclosureGroup("DETAILS", isExpanded: $showDetails) { EmptyView() }
+                    .disclosureGroupStyle(.arcade)
+                    .fixedSize()
+                    .accessibilityLabel("Show details")
+                Spacer()
+                Button("CLEAR") { games.clear() }
+                    .buttonStyle(.arcadeSecondary)
+                    .disabled(games.busy)
+                    .accessibilityLabel("Clear")
+                Button("IMPORT ALL") { Task { await games.commit() } }
+                    .buttonStyle(.arcadePrimary)
+                    .disabled(games.toAdd == 0 || games.busy || games.readOnly())
+                    .accessibilityLabel("Import all")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if showDetails {
+                List(games.candidates) { item in
+                    CandidateRow(item: item, enabledSystems: enabled, installable: games.installable)
+                        .listRowBackground(Color.clear)
+                }
+                .scrollContentBackground(.hidden)
+                .background(Arcade.bgBottom.color, in: RoundedRectangle(cornerRadius: 4))
+                .frame(minHeight: 160)
+            }
         }
     }
 
@@ -239,16 +284,16 @@ struct CandidateRow: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
                 Image(systemName: icon.name).foregroundStyle(icon.color)
-                Text(item.source).lineLimit(1).truncationMode(.middle)
+                Text(item.source).foregroundStyle(Arcade.text.color).lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Text(detail).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(detail).foregroundStyle(Arcade.lavender.color).lineLimit(1).truncationMode(.middle)
             }
             if let system = item.status.system, !installable.contains(system) {
                 Text("\(name(system)) emulator arrives in a later update — this game is filed and waiting.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .foregroundStyle(Arcade.lavender.color)
             } else if let system = item.status.system, !enabledSystems.contains(system) {
                 Text("\(name(system)) isn't set up — enable it on the Systems step.")
-                    .font(.caption).foregroundStyle(.orange)
+                    .foregroundStyle(Arcade.gold.color)
             }
         }
     }
@@ -257,12 +302,12 @@ struct CandidateRow: View {
 
     private var icon: (name: String, color: Color) {
         switch item.status {
-        case .identified: ("checkmark.circle.fill", .green)
-        case .bios: ("cpu", .green)
-        case .unverified: ("circle.fill", .yellow)
-        case .duplicate, .notAGame, .unsupported: ("minus.circle", .secondary)
-        case .unidentified: ("questionmark.circle.fill", .orange)
-        case .failed: ("xmark.octagon.fill", .red)
+        case .identified: ("checkmark.circle.fill", Arcade.teal.color)
+        case .bios: ("cpu", Arcade.teal.color)
+        case .unverified: ("circle.fill", Arcade.gold.color)
+        case .duplicate, .notAGame, .unsupported: ("minus.circle", Arcade.lavender.color)
+        case .unidentified: ("questionmark.circle.fill", Arcade.gold.color)
+        case .failed: ("xmark.octagon.fill", Arcade.error.color)
         }
     }
 
@@ -278,5 +323,38 @@ struct CandidateRow: View {
         case .unsupported(let system): return "\(name(system)) isn't supported"
         case .failed(let reason): return reason
         }
+    }
+}
+
+/// A console in the library: cartridge-shaped for cartridge consoles, with a disc for disc ones.
+private struct ConsoleTile: View {
+    let system: SystemID
+    let count: Int
+
+    var body: some View {
+        let color = Arcade.accent(for: system).color
+        VStack(alignment: .leading, spacing: 10) {
+            if system.isCartridge {
+                Rectangle()
+                    .fill(color)
+                    .frame(height: 6)
+                    .mask(HStack(spacing: 4) { ForEach(0..<14, id: \.self) { _ in Rectangle() } })
+            } else {
+                Circle()
+                    .strokeBorder(color, lineWidth: 3)
+                    .background(Circle().fill(Arcade.bgBottom.color).padding(7))
+                    .frame(width: 20, height: 20)
+            }
+            Spacer(minLength: 0)
+            Text(system.arcadeName).font(Arcade.pixel(11)).foregroundStyle(Arcade.text.color)
+            Text(count.formatted()).font(Arcade.pixel(16)).foregroundStyle(color)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+        .background(Arcade.panel.color, in: UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 8))
+        .overlay(UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 2, bottomTrailingRadius: 2, topTrailingRadius: 8)
+            .strokeBorder(color, lineWidth: 2))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(system.displayName), \(count) games")
     }
 }

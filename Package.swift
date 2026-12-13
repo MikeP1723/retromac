@@ -17,5 +17,6 @@ let package = Package(
         .executableTarget(name: "retromac-tool", dependencies: ["RetromacCore"]),
         .executableTarget(name: "retromac-console", dependencies: ["RetromacCore"]),
         .testTarget(name: "RetromacCoreTests", dependencies: ["RetromacCore"]),
+        .testTarget(name: "RetromacAppTests", dependencies: ["retromac"]),
     ]
 )

@@ -28,7 +28,8 @@ if [[ -n "${RETROMAC_VERSION:-}" ]]; then
 fi
 # Into Contents/Resources so Bundle.main finds them (SwiftPM's resource bundle would
 # have to sit at the .app root, which breaks code signing).
-cp Sources/RetromacCore/Resources/*.json "$app/Contents/Resources/"
+cp Sources/RetromacCore/Resources/*.json Sources/RetromacCore/Resources/*.ttf Sources/RetromacCore/Resources/OFL-*.txt \
+    "$app/Contents/Resources/"
 # The icon: Assets.car for macOS 26's Liquid Glass and AppIcon.icns for earlier releases. actool ships with Xcode,
 # not the Command Line Tools; without it the build has the generic icon (check-bundle.sh refuses that for a release).
 if xcrun --find actool >/dev/null 2>&1; then
