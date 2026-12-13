@@ -9,6 +9,9 @@ struct RetromacApp: App {
     init() {
         // Lets `swift run retromac` show a normal window and Dock icon outside an .app bundle.
         NSApplication.shared.setActivationPolicy(.regular)
+        // Arcade Night is dark-only; this also darkens the open panel, menus and sheets.
+        NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+        ArcadeFont.register()
         _app = State(initialValue: AppModel())
     }
 

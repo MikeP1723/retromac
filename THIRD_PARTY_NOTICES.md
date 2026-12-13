@@ -4,6 +4,12 @@
 
 Phase 1 vendors no third-party code. retromac links only Apple system frameworks.
 
+## Vendored fonts
+
+| Font | License | Source | Licence file in the app |
+|---|---|---|---|
+| Press Start 2P (unmodified) | OFL-1.1 | https://github.com/google/fonts/tree/main/ofl/pressstart2p | `Contents/Resources/OFL-PressStart2P.txt` |
+
 ## Components downloaded at runtime
 
 retromac downloads the following from their official upstream locations and verifies each by SHA-256. It does not redistribute them. Licenses are as each upstream project declares them.
