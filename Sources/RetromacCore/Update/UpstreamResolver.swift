@@ -17,6 +17,8 @@ public enum UpstreamResolver {
             return URL(string: "https://gitlab.com/api/v4/projects/\(project)/releases")!
         case .libretroStable:
             return URL(string: "https://buildbot.libretro.com/stable/")!
+        case .pageLink:
+            return URL(string: u.project)!
         }
     }
 
@@ -51,6 +53,15 @@ public enum UpstreamResolver {
             guard let newest = versions.max(by: { SemVer.compare($0, $1) == .orderedAscending }),
                   let url = URL(string: u.assetPattern.replacingOccurrences(of: "{version}", with: newest)) else { return nil }
             return Candidate(version: newest, url: url)
+        case .pageLink:
+            let html = String(decoding: body, as: UTF8.self)
+            guard let regex = try? NSRegularExpression(pattern: u.assetPattern) else { return nil }
+            let links = regex.matches(in: html, range: NSRange(html.startIndex..., in: html)).compactMap { m -> Candidate? in
+                guard let link = Range(m.range, in: html), let version = Range(m.range(at: 1), in: html),
+                      let url = URL(string: String(html[link])) else { return nil }
+                return Candidate(version: String(html[version]), url: url)
+            }
+            return links.max { SemVer.compare($0.version, $1.version) == .orderedAscending }
         }
     }
 

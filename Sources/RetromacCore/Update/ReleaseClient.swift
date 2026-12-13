@@ -2,7 +2,7 @@
 import Foundation
 
 public enum UpdateError: Error, Equatable {
-    /// The release manifest failed ManifestPolicy; nothing from it is offered.
+    /// retromac's own entry in the release manifest failed ManifestPolicy; nothing from it is offered.
     case policy([String])
     case noManifestAsset
     case appRunning(String)
@@ -44,10 +44,41 @@ public struct ReleaseClient: Sendable {
         guard let asset = release.assets.first(where: { $0.name == "manifest.json" }) else {
             throw UpdateError.noManifestAsset
         }
-        let manifest = try JSONDecoder().decode(Manifest.self, from: await fetch(asset.browser_download_url))
-        let violations = ManifestPolicy.violations(manifest)
+        return LatestRelease(tag: release.tag_name, manifest: try Self.vetted(await fetch(asset.browser_download_url)))
+    }
+
+    /// The release manifest minus any app, core or asset this build can't read or that fails policy,
+    /// so one entry in a newer format, or on a host this build doesn't know, doesn't block every
+    /// other update. retromac's own entry must pass, or nothing is offered.
+    static func vetted(_ data: Data) throws -> Manifest {
+        let raw = try JSONDecoder().decode(RawManifest.self, from: data)
+        let empty = Manifest(schemaVersion: raw.schemaVersion, manifestVersion: raw.manifestVersion, minAppVersion: raw.minAppVersion,
+                             apps: [], cores: [])
+        func passes(_ entry: Manifest) -> Bool { ManifestPolicy.violations(entry).isEmpty }
+        var m = empty
+        m.retromac = raw.retromac
+        let violations = ManifestPolicy.violations(m)
         guard violations.isEmpty else { throw UpdateError.policy(violations) }
-        return LatestRelease(tag: release.tag_name, manifest: manifest)
+        m.apps = raw.apps.compactMap(\.value).filter { var e = empty; e.apps = [$0]; return passes(e) }
+        m.cores = raw.cores.compactMap(\.value).filter { var e = empty; e.cores = [$0]; return passes(e) }
+        m.assets = (raw.assets ?? []).compactMap(\.value).filter { var e = empty; e.assets = [$0]; return passes(e) }
+        return m
+    }
+
+    private struct RawManifest: Decodable {
+        let schemaVersion: Int
+        let manifestVersion: Int
+        let minAppVersion: String
+        let apps: [Lenient<AppEntry>]
+        let cores: [Lenient<CoreEntry>]
+        let assets: [Lenient<AssetEntry>]?
+        let retromac: SelfEntry?
+    }
+
+    /// An array element that decodes to nil instead of failing the whole array.
+    private struct Lenient<T: Decodable>: Decodable {
+        let value: T?
+        init(from decoder: any Decoder) { value = try? T(from: decoder) }
     }
 
     public func coreIndex() async throws -> CoreIndex {
