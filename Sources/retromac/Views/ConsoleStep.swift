@@ -31,60 +31,64 @@ struct ConsoleStep: View {
     }
 
     var body: some View {
-        Form {
-            Section {
+        VStack(alignment: .leading, spacing: 16) {
+            ArcadePanel("Console Mode") {
                 Text("Turn this Mac into a game console for your TV. When it's on, starting or waking the Mac takes you straight to your games. Only use this on a Mac that's dedicated to gaming.")
                 Toggle("Start in my games when this Mac turns on or wakes", isOn: enabled)
+                    .toggleStyle(.arcade)
             }
             if enabled.wrappedValue {
                 onRows
             } else if turnedOff && !relaxedSettings.isEmpty {
-                Section("You may want to turn these back on:") {
+                ArcadePanel("Relaxed settings") {
+                    Text("You may want to turn these back on:").foregroundStyle(Arcade.lavender.color)
                     ForEach(relaxedSettings, id: \.title) { row in
-                        LabeledContent(row.title) {
-                            Button(row.button) { console.open(row.pane) }
-                        }
+                        ArcadeRow(row.title) { settingsButton(row.button, row.pane) }
                     }
                 }
             }
-            Section {
-                Button("Check again") { console.refresh() }
-                    .disabled(console.checking)
-            }
+            Button("CHECK AGAIN") { console.refresh() }
+                .buttonStyle(.arcadeSecondary)
+                .disabled(console.checking)
+                .accessibilityLabel("Check again")
         }
-        .formStyle(.grouped)
         .task { console.refresh() }
     }
 
+    private func settingsButton(_ title: String, _ pane: SettingsPane) -> some View {
+        Button(title.uppercased()) { console.open(pane) }
+            .buttonStyle(.arcadeSecondary)
+            .accessibilityLabel(title)
+    }
+
     @ViewBuilder private var onRows: some View {
-        Section {
-            LabeledContent("Log in automatically", value: autoLoginStatus)
+        ArcadePanel("Auto login") {
+            Text(autoLoginStatus).foregroundStyle(Arcade.text.color)
             Text("Without this, you'll see the login screen when the Mac starts. Turning off FileVault lets anyone who has this Mac read what's on its disk. retromac doesn't change these settings — you choose in System Settings.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Arcade.lavender.color)
             if console.status.fileVaultOn == true {
-                Button("Open FileVault Settings") { console.open(.fileVault) }
+                settingsButton("Open FileVault Settings", .fileVault)
             } else {
-                Button("Open Users & Groups") { console.open(.usersAndGroups) }
+                settingsButton("Open Users & Groups", .usersAndGroups)
             }
         }
-        Section {
-            LabeledContent("Skip the password when waking", value: passwordStatus)
+        ArcadePanel("Password on wake") {
+            Text(passwordStatus).foregroundStyle(Arcade.text.color)
             Text("Without this, waking the Mac shows a password prompt. With it, anyone at the TV can get into this Mac account.")
-                .foregroundStyle(.secondary)
-            Button("Open Lock Screen Settings") { console.open(.lockScreen) }
+                .foregroundStyle(Arcade.lavender.color)
+            settingsButton("Open Lock Screen Settings", .lockScreen)
         }
-        Section {
-            Picker("When you put the console to sleep", selection: sleep) {
-                Text("Console standby").tag(SleepBehavior.standby)
-                Text("Sleep").tag(SleepBehavior.trueSleep)
-            }
-            .pickerStyle(.segmented)
+        ArcadePanel("Sleep") {
+            ArcadeSegmented("When you put the console to sleep", selection: sleep, options: [
+                (SleepBehavior.standby, "STANDBY", "Console standby"),
+                (SleepBehavior.trueSleep, "SLEEP", "Sleep"),
+            ])
             Text(sleep.wrappedValue == .standby
                  ? "The screen turns off but the Mac stays awake. Press any button on your controller to come back. Uses a little power while resting."
                  : "The Mac fully sleeps and uses almost no power. Wake it with the power button or a keyboard — macOS can't wake from a game controller.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Arcade.lavender.color)
         }
-        Section("Controller shortcuts") {
+        ArcadePanel("Controller shortcuts") {
             Text("Hold L + R + Start for 2 seconds to put the console to sleep. Hold L + R + Select for 2 seconds to go back to the desktop.")
         }
     }
