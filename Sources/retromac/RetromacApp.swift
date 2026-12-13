@@ -53,6 +53,7 @@ struct RootView: View {
             }
         }
         .background { ArcadeBackground() }
+        .crtOverlay()
         .sheet(isPresented: $updates.showSheet) { UpdatesView(model: updates) }
     }
 }

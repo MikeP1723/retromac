@@ -94,6 +94,7 @@ struct UpdatesView: View {
             }
         }
         .background { ArcadeBackground() }
+        .crtOverlay()
         .frame(minWidth: 520, minHeight: 420)
     }
 }
