@@ -7,73 +7,93 @@ struct UpdatesView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Updates").font(.title2).fontWeight(.semibold)
-
-            if let error = model.error {
-                Text(error).foregroundStyle(.red).textSelection(.enabled)
+        ArcadeScreen {
+            HStack {
+                ArcadeTitle("UPDATES")
+                Spacer()
             }
+        } content: {
+            VStack(alignment: .leading, spacing: 14) {
+                if let error = model.error {
+                    Text(error).foregroundStyle(Arcade.error.color).textSelection(.enabled)
+                }
 
-            Form {
                 if let update = model.plan?.retromacUpdate {
-                    Section("retromac") {
-                        HStack {
+                    ArcadePanel("retromac") {
+                        HStack(spacing: 12) {
                             Text("retromac \(model.appVersion) → \(update.version)")
                             Spacer()
-                            Button("Update & Relaunch") { Task { await model.updateSelf() } }
+                            Button("UPDATE & RELAUNCH") { Task { await model.updateSelf() } }
+                                .buttonStyle(.arcadePrimary)
                                 .disabled(model.busy)
+                                .accessibilityLabel("Update and relaunch")
                         }
                     }
                 }
 
                 if let required = model.plan?.blockedByMinAppVersion {
                     Text("This update needs retromac \(required) or newer. Update retromac first.")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Arcade.gold.color)
                 } else if let updates = model.plan?.updates, !updates.isEmpty {
-                    Section("Emulators and cores") {
+                    ArcadePanel("Emulators and cores") {
                         ForEach(updates) { update in
                             ComponentRow(update: update, model: model)
                         }
                     }
                 } else if model.plan != nil && model.plan?.retromacUpdate == nil {
-                    Text("Everything is up to date.").foregroundStyle(.secondary)
+                    Text("Everything is up to date.").foregroundStyle(Arcade.lavender.color)
                 }
 
                 if !model.revertible.isEmpty {
-                    Section("Installed") {
+                    ArcadePanel("Installed") {
                         ForEach(model.revertible, id: \.self) { id in
                             HStack {
                                 Text(id)
                                 Spacer()
-                                Button("Revert") { model.revert(id) }.disabled(model.busy)
+                                Button("REVERT") { model.revert(id) }
+                                    .buttonStyle(.arcadeSecondary)
+                                    .disabled(model.busy)
+                                    .accessibilityLabel("Revert \(id)")
                             }
                         }
                     }
                 }
-            }
-            .formStyle(.grouped)
 
-            if !model.log.isEmpty {
-                ScrollView {
-                    Text(model.log.joined(separator: "\n"))
-                        .font(.system(.body, design: .monospaced))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                if !model.log.isEmpty {
+                    ScrollView {
+                        Text(model.log.joined(separator: "\n"))
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(Arcade.teal.color)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                    }
+                    .frame(maxHeight: 120)
+                    .background(Arcade.bgBottom.color, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Arcade.panelBorder.color, lineWidth: 2))
                 }
-                .frame(maxHeight: 120)
             }
-
-            HStack {
-                Button("Check Again") { Task { await model.check(force: true) } }.disabled(model.busy)
-                if model.busy { ProgressView().controlSize(.small) }
+        } footer: {
+            HStack(spacing: 12) {
+                Button("CHECK AGAIN") { Task { await model.check(force: true) } }
+                    .buttonStyle(.arcadeSecondary)
+                    .disabled(model.busy)
+                    .accessibilityLabel("Check again")
+                if model.busy { ProgressView().progressViewStyle(.arcade) }
                 Spacer()
-                Button("Close") { dismiss() }
-                Button("Update Selected") { Task { await model.applySelected() } }
+                Button("CLOSE") { dismiss() }
+                    .buttonStyle(.arcadeSecondary)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityLabel("Close")
+                // Pink unless retromac's own update above already is the main action.
+                Button("UPDATE SELECTED") { Task { await model.applySelected() } }
+                    .buttonStyle(model.plan?.retromacUpdate == nil ? .arcadePrimary : .arcadeSecondary)
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.busy || model.selected.isEmpty || model.plan?.blockedByMinAppVersion != nil)
+                    .accessibilityLabel("Update selected")
             }
         }
-        .padding()
+        .background { ArcadeBackground() }
         .frame(minWidth: 520, minHeight: 420)
     }
 }
@@ -91,6 +111,7 @@ private struct ComponentRow: View {
                 })) {
                 Text("\(update.id)  \(update.installed) → \(update.available)")
             }
+            .toggleStyle(.arcade)
             .disabled(!update.managed && !model.adopt.contains(update.id))
 
             if !update.managed {
@@ -104,14 +125,15 @@ private struct ComponentRow: View {
                             model.selected.remove(update.id)
                         }
                     }))
+                    .toggleStyle(.arcade)
                 Text("Replaces your existing copy; the old one is kept and can be reverted.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .foregroundStyle(Arcade.lavender.color)
             }
             if let previous = update.previousLicense {
-                Text("License changed from \(previous) to \(update.license)").font(.caption).foregroundStyle(.red)
+                Text("License changed from \(previous) to \(update.license)").foregroundStyle(Arcade.error.color)
             }
             if update.requiresRosetta {
-                Text("Needs Rosetta").font(.caption).foregroundStyle(.orange)
+                Text("Needs Rosetta").foregroundStyle(Arcade.gold.color)
             }
         }
     }
