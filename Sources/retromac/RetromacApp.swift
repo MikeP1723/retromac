@@ -62,34 +62,41 @@ struct WizardView: View {
     @Bindable var model: WizardModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 16) {
-                ForEach(WizardModel.Step.allCases, id: \.self) { step in
-                    Button { model.step = step } label: {
-                        Text(step.title)
-                            .fontWeight(step == model.step ? .semibold : .regular)
-                            .foregroundStyle(step == model.step ? .primary : .secondary)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(model.busy)
-                }
-                Spacer()
-                if app.isSetUp {
-                    Button { app.screen = .home } label: { Label("Home", systemImage: "house") }
+        ArcadeScreen {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    ForEach(WizardModel.Step.allCases, id: \.self) { step in
+                        let current = step == model.step
+                        Button { model.step = step } label: {
+                            Text(step.stageTitle)
+                                .font(Arcade.pixel(9))
+                                .foregroundStyle(current ? Arcade.bgBottom.color : Arcade.lavender.color)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(current ? Arcade.teal.color : Arcade.panel.color, in: RoundedRectangle(cornerRadius: 3))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         .disabled(model.busy)
+                        .accessibilityLabel(step.title)
+                        .accessibilityAddTraits(current ? .isSelected : [])
+                    }
+                    Spacer(minLength: 8)
+                    if app.isSetUp {
+                        Button { app.screen = .home } label: { Text("HOME") }
+                            .buttonStyle(.arcadeSecondary)
+                            .disabled(model.busy)
+                            .accessibilityLabel("Home")
+                    }
+                }
+                if let error = model.loadError {
+                    Text(error).foregroundStyle(Arcade.error.color)
+                }
+                if let notice = model.notice {
+                    Label(notice, systemImage: "info.circle").foregroundStyle(Arcade.lavender.color)
                 }
             }
-            .padding()
-            Divider()
-
-            if let error = model.loadError {
-                Text(error).foregroundStyle(.red).padding()
-            }
-            if let notice = model.notice {
-                Label(notice, systemImage: "info.circle").padding(.horizontal).padding(.top, 8)
-            }
-
+        } content: {
             Group {
                 switch model.step {
                 case .display: DisplayStep(model: model)
@@ -99,25 +106,27 @@ struct WizardView: View {
                 case .apply: ApplyStep(model: model)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding()
-
-            Divider()
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        } footer: {
             HStack {
-                Button("Back") { model.step = WizardModel.Step(rawValue: model.step.rawValue - 1) ?? .display }
+                Button("◀ BACK") { model.step = WizardModel.Step(rawValue: model.step.rawValue - 1) ?? .display }
+                    .buttonStyle(.arcadeSecondary)
                     .disabled(model.step == .display || model.busy)
+                    .accessibilityLabel("Back")
                 Spacer()
                 if model.step != .apply {
-                    Button("Next") { model.step = WizardModel.Step(rawValue: model.step.rawValue + 1) ?? .apply }
+                    Button("NEXT ▶") { model.step = WizardModel.Step(rawValue: model.step.rawValue + 1) ?? .apply }
+                        .buttonStyle(.arcadePrimary)
                         .keyboardShortcut(.defaultAction)
                         .disabled(model.busy)
+                        .accessibilityLabel("Next")
                 } else {
-                    Button("Continue") { app.screen = .home }
-                        .buttonStyle(.borderedProminent)
+                    Button("CONTINUE ▶") { app.screen = .home }
+                        .buttonStyle(.arcadePrimary)
                         .disabled(model.busy || !(model.applied || app.isSetUp))
+                        .accessibilityLabel("Continue")
                 }
             }
-            .padding()
         }
     }
 }
