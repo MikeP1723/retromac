@@ -125,3 +125,16 @@ private func fakeData(_ count: Int, seed: UInt8) -> Data {
     #expect(BiosStatus.missing(.xbox, in: dir, known: table) == ["Complex_4627.bin"])
     #expect(BiosFile.known.filter { $0.system == .xbox }.map(\.fileName) == ["mcpx_1.0.bin", "Complex_4627.bin"])
 }
+@Test func aBiosListedAtTwoSizesMatchesEither() throws {
+    // The Complex 4627 dump's size was never confirmed; it circulates as 256 KiB and as 1 MiB.
+    let dir = try makeTempDir()
+    let big = fakeData(1_048_576, seed: 6)
+    try big.write(to: dir.appending(path: "Complex_4627.bin"))
+    let table = [BiosFile(system: .xbox, fileName: "Complex_4627.bin", region: "All", md5: md5(big), sizes: [262_144, 1_048_576])]
+    #expect(BiosFile.match(dir.appending(path: "Complex_4627.bin"), in: table)?.0.fileName == "Complex_4627.bin")
+    #expect(BiosStatus.missing(.xbox, in: dir, known: table).isEmpty)
+}
+@Test func complex4627IsAcceptedAtEitherSize() throws {
+    let complex = try #require(BiosFile.known.first { $0.fileName == "Complex_4627.bin" })
+    #expect(complex.sizes == [262_144, 1_048_576])
+}
