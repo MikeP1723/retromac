@@ -66,24 +66,23 @@ struct LibraryView: View {
                 }
 
                 if readOnly {
-                    Text("Games come from your network library, so Add Games is off. Turn the network library off to add games here.")
+                    Text("Games come from your network library, so put new games on the share. You can still drop BIOS files here.")
                         .foregroundStyle(Arcade.lavender.color)
                 }
 
                 VStack(spacing: 8) {
-                    Text("INSERT GAMES")
+                    Text(readOnly ? "INSERT BIOS" : "INSERT GAMES")
                         .font(Arcade.pixel(16))
                         .foregroundStyle(Arcade.teal.color)
                         .shadow(color: Arcade.teal.color.opacity(0.6), radius: 6)
-                    Text("Drop games, folders or .zip files here").foregroundStyle(Arcade.lavender.color)
+                    Text(readOnly ? "Drop BIOS files here" : "Drop games, folders or .zip files here").foregroundStyle(Arcade.lavender.color)
                 }
                 .frame(maxWidth: .infinity, minHeight: 110)
                 .background(Arcade.teal.color.opacity(targeted ? 0.16 : 0.05), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8)
                     .strokeBorder(Arcade.teal.color.opacity(targeted ? 1 : 0.7), style: StrokeStyle(lineWidth: 3, dash: [8, 6])))
-                .opacity(readOnly ? 0.4 : 1)
                 .dropDestination(for: URL.self) { urls, _ in
-                    guard !games.committing, !games.updatingDats, !readOnly else { return false }
+                    guard !games.committing, !games.updatingDats else { return false }
                     Task { await games.analyze(urls) }
                     return true
                 } isTargeted: { targeted = $0 }
@@ -92,11 +91,11 @@ struct LibraryView: View {
                 HStack(spacing: 14) {
                     Button { chooseFolder() } label: { Label("IMPORT FOLDER", systemImage: "folder.badge.plus") }
                         .buttonStyle(.arcadePrimary)
-                        .disabled(games.busy || readOnly)
+                        .disabled(games.busy)
                         .accessibilityLabel("Import folder")
                     Button("CHOOSE FILES") { chooseFiles() }
                         .buttonStyle(.arcadeSecondary)
-                        .disabled(games.busy || readOnly)
+                        .disabled(games.busy)
                         .accessibilityLabel("Choose files")
                     Spacer()
                 }
@@ -240,7 +239,7 @@ private struct SummaryCard: View {
                     .accessibilityLabel("Clear")
                 Button("IMPORT ALL") { Task { await games.commit() } }
                     .buttonStyle(.arcadePrimary)
-                    .disabled(games.toAdd == 0 || games.busy || games.readOnly())
+                    .disabled(games.toAdd == 0 || games.busy)
                     .accessibilityLabel("Import all")
             }
             if showDetails {
@@ -269,7 +268,7 @@ private struct SummaryCard: View {
         if summary.duplicates > 0 { parts.append("\(summary.duplicates.formatted()) already in your library") }
         if summary.unidentified > 0 { parts.append("\(summary.unidentified.formatted()) not recognized") }
         if summary.skipped > 0 { parts.append("\(summary.skipped.formatted()) other files skipped") }
-        if summary.failed > 0 { parts.append("\(summary.failed.formatted()) couldn't be read") }
+        if summary.failed > 0 { parts.append("\(summary.failed.formatted()) couldn't be added") }
         if summary.bytesToCopy > 0 { parts.append("\(ByteCountFormatter.string(fromByteCount: summary.bytesToCopy, countStyle: .file)) to copy") }
         return parts.joined(separator: " · ")
     }

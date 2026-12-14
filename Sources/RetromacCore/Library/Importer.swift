@@ -96,6 +96,7 @@ public struct Importer: Sendable {
     static let maxArchiveDepth = 1
     static let unrecognized = "not a recognized NES, SNES, Genesis or N64 image"
     static let unrecognizedImage = "not a recognized game image"
+    public static let gameOnReadOnlyLibrary = "games come from your network library; put it on the share instead"
     /// Archives holding disc images may be large; beyond this they aren't unpacked.
     static let maxArchiveBytes = 16 << 30
 
@@ -146,7 +147,7 @@ public struct Importer: Sendable {
         groups.append(loose)
         var state = Analysis(session: session, index: dats.load(), progress: progress, total: groups.reduce(0) { $0 + $1.count })
         for group in groups { handleGroup(group, depth: 0, &state) }
-        return (session, state.candidates)
+        return (session, readOnly ? Self.refusingGames(state.candidates) : state.candidates)
     }
 
     public static func summarize(_ candidates: [ImportCandidate]) -> ImportSummary {
@@ -532,11 +533,19 @@ public struct Importer: Sendable {
     }
 
     /// Copies identified, unverified and unidentified candidates; returns them with final destinations.
+    /// On a network library only BIOS files go in (to this Mac's system folder); games are refused.
     public func commit(_ session: ImportSession, _ candidates: [ImportCandidate]) throws -> [ImportCandidate] {
-        guard !readOnly else { throw ImportError.readOnlyLibrary }
+        var candidates = candidates
+        if readOnly {
+            // The library may have become the share since the scan.
+            candidates = Self.refusingGames(candidates)
+            guard candidates.contains(where: { if case .bios = $0.status { true } else { false } }) else {
+                throw ImportError.readOnlyLibrary
+            }
+        }
         let fm = FileManager.default
         let needed = Self.summarize(candidates).bytesToCopy
-        var probe = libraryRoot
+        var probe = readOnly ? biosDirectory ?? libraryRoot : libraryRoot
         while !fm.fileExists(atPath: probe.path), probe.pathComponents.count > 1 { probe.deleteLastPathComponent() }
         if needed > 0, let free = freeSpace(probe), needed + (512 << 20) > free {
             throw ImportError.notEnoughSpace(needed: needed, free: free)
@@ -572,6 +581,20 @@ public struct Importer: Sendable {
             }
         }
         return Self.organizeDiscSets(result, libraryRoot: libraryRoot)
+    }
+
+    /// A network library takes no games; BIOS files still go to this Mac's system folder.
+    static func refusingGames(_ candidates: [ImportCandidate]) -> [ImportCandidate] {
+        candidates.map { item in
+            var item = item
+            switch item.status {
+            case .identified, .unverified, .unidentified:
+                item.status = .failed(gameOnReadOnlyLibrary)
+                item.files = []
+            default: break
+            }
+            return item
+        }
     }
 
     /// Gives new PS1/Saturn games their cue or multi-disc folder; destinations follow any move.
