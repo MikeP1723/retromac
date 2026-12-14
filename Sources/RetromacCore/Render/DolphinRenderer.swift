@@ -23,11 +23,12 @@ public enum DolphinRenderer {
         let config = paths.dolphinConfig
         let names = DolphinPads.names(for: p.controllers)
         let any = { (input: String) in DolphinPads.anyPad(input, names: names) }
+        let faces = { (map: [String: String]) in p.swapsFaceButtons ? DolphinPads.swappingFaces(map) : map }
         files.append(RenderedFile(url: config.appending(path: "GCPadNew.ini"), kind: .iniKeys([
-            "GCPad1": DolphinPads.gameCube.mapValues(any).merging(["Device": DolphinPads.device]) { $1 },
+            "GCPad1": faces(DolphinPads.gameCube).mapValues(any).merging(["Device": DolphinPads.device]) { $1 },
         ])))
         files.append(RenderedFile(url: config.appending(path: "WiimoteNew.ini"), kind: .iniKeys([
-            "Wiimote1": DolphinPads.wiimote.mapValues(any)
+            "Wiimote1": faces(DolphinPads.wiimote).mapValues(any)
                 .merging(["Device": DolphinPads.device, "Source": "1", "Extension": "Nunchuk"]) { $1 },
         ])))
         // Select+Start leaves the game, the same exit RetroArch uses; with -b, stopping quits to ES-DE.

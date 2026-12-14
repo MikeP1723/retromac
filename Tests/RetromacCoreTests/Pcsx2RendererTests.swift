@@ -91,3 +91,11 @@ private func pcsx2(_ files: [RenderedFile], _ paths: Paths) -> [String: [String:
     try FileManager.default.createDirectory(at: paths.applications.appending(path: "PCSX2.app"), withIntermediateDirectories: true)
     #expect(xml().contains("<name>ps2</name>"))
 }
+@Test func pcsx2SwapsFaceButtons() throws {
+    var p = profile(systems: [.ps2])
+    p.swapFaceButtons = true
+    let pad = try #require(pcsx2(try render(p), Paths(home: URL(filePath: "/tmp/h")))?["Pad1"])
+    #expect(pad["Cross"] == "SDL-0/FaceEast" && pad["Circle"] == "SDL-0/FaceSouth")
+    #expect(pad["Square"] == "SDL-0/FaceNorth" && pad["Triangle"] == "SDL-0/FaceWest")
+    #expect(pad["L1"] == "SDL-0/LeftShoulder")
+}

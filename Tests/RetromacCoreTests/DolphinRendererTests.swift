@@ -102,3 +102,19 @@ private let qhd = DisplayProfile(widthPx: 3440, heightPx: 1440, refreshHz: 60, h
     #expect(a.contains("`SDL/0/8BitDo Pro 2:Button S`"))
     #expect(a.contains("`SDL/0/Xbox Adaptive Controller:Button S`"))
 }
+@Test func dolphinSwapsFaceButtons() throws {
+    var p = profile(systems: [.gc, .wii])
+    p.swapFaceButtons = true
+    let files = try render(p), config = Paths(home: URL(filePath: "/tmp/h")).dolphinConfig
+    let names = DolphinPads.names(for: p.controllers)
+    let pad = try #require(iniKeys(files, config.appending(path: "GCPadNew.ini"))?["GCPad1"])
+    #expect(pad["Buttons/A"] == DolphinPads.anyPad("Button E", names: names))
+    #expect(pad["Buttons/B"] == DolphinPads.anyPad("Button N", names: names))
+    #expect(pad["Buttons/X"] == DolphinPads.anyPad("Button S", names: names))
+    #expect(pad["Buttons/Y"] == DolphinPads.anyPad("Button W", names: names))
+    #expect(pad["D-Pad/Up"] == DolphinPads.anyPad("Pad N", names: names))
+    let mote = try #require(iniKeys(files, config.appending(path: "WiimoteNew.ini"))?["Wiimote1"])
+    #expect(mote["Buttons/A"] == DolphinPads.anyPad("Button E", names: names))
+    #expect(mote["Buttons/1"] == DolphinPads.anyPad("Button N", names: names))
+    #expect(mote["Shake/X"] == DolphinPads.anyPad("Button S", names: names))
+}

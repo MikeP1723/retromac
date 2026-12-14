@@ -28,6 +28,14 @@ struct ControllersStep: View {
                 Text("Label matching applies only when every connected pad is an Xbox controller.")
                     .foregroundStyle(Arcade.lavender.color)
             }
+            ArcadePanel("Swapped buttons") {
+                Toggle("Swap A/B and X/Y", isOn: Binding(
+                    get: { model.profile.swapsFaceButtons },
+                    set: { model.profile.swapFaceButtons = $0 }))
+                    .toggleStyle(.arcade)
+                Text("Turn on if the buttons come out swapped in games, as they do with Switch-style controllers like the 8BitDo Ultimate C. Applies to NES through Wii and PS2 games. Switch games already match; Xbox games aren't covered yet.")
+                    .foregroundStyle(Arcade.lavender.color)
+            }
         }
     }
 }
