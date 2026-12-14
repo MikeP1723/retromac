@@ -118,7 +118,7 @@ final class GamesModel {
         analyzing = true
         message = nil
         let importer = Importer(libraryRoot: libraryRoot(), dats: DatStore(paths: paths), runner: ProcessRunner(),
-                                biosDirectory: paths.retroarchSystem)
+                                biosDirectory: paths.retroarchSystem, readOnly: readOnly())
         let urls = dropped
         // Reusing the session keeps already-unpacked archives instead of unpacking them again.
         let previous = session
@@ -160,9 +160,11 @@ final class GamesModel {
             dropped.removeFirst(min(committed.count, dropped.count))
             self.session = nil
             if added.contains(where: { if case .bios(let system, _) = $0.status { system == .xbox || system == .ps2 } else { false } }) { biosAdded() }
-            message = "Imported \(count.formatted()) game\(count == 1 ? "" : "s"). Click Play to start."
+            message = readOnly()
+                ? "Added \(count.formatted()) BIOS file\(count == 1 ? "" : "s"). Games stay on your network library."
+                : "Imported \(count.formatted()) game\(count == 1 ? "" : "s"). Click Play to start."
         } catch ImportError.readOnlyLibrary {
-            message = "Games come from your network library, so Add Games is off. Turn the network library off to add games here."
+            message = "Games come from your network library, so only BIOS files can be added here. Put games on the share instead."
         } catch ImportError.notEnoughSpace(let needed, let free) {
             let format = { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
             message = "Not enough space: needs \(format(needed)), \(format(free)) free. Nothing was copied."

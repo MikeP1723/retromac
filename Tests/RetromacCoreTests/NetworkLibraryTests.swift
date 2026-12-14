@@ -121,3 +121,22 @@ private func lib(_ text: String) throws -> NetworkLibrary {
     #expect(NetworkLibrary.address(for: URL(filePath: "/Volumes/x/a"), volume: URL(filePath: "/Volumes/x"),
                                    remount: URL(string: "afp://nas/x")!) == nil)
 }
+@Test func aReadOnlyLibraryStillTakesBiosFiles() throws {
+    // BIOS files live on this Mac, not the share, so they go in; games dropped alongside them don't.
+    let rig = try ImportRig()
+    let bios = rig.drops.appending(path: "SCPH-70012.bin")
+    try syntheticPs2Bios(bios)
+    let game = try rig.drop("game.nes", Data("NES\u{1A}".utf8) + Data(count: 16 + 16384))
+    let system = rig.dir.appending(path: "system")
+    let importer = Importer(libraryRoot: rig.library, dats: DatStore(paths: rig.paths), runner: ProcessRunner(),
+                            biosDirectory: system, readOnly: true)
+    let (session, candidates) = try importer.analyze([bios, game])
+    // The preview already says so, rather than offering the game and refusing it on Import All.
+    #expect(candidates.first { $0.source.hasSuffix("game.nes") }?.status == .failed(Importer.gameOnReadOnlyLibrary))
+    #expect(Importer.summarize(candidates).bios == 1)
+    let added = try importer.commit(session, candidates)
+    #expect(FileManager.default.fileExists(atPath: system.appending(path: "pcsx2/bios/SCPH-70012.bin").path))
+    #expect(!FileManager.default.fileExists(atPath: rig.library.path))
+    let refused = try #require(added.first { $0.source.hasSuffix("game.nes") })
+    #expect(refused.status == .failed(Importer.gameOnReadOnlyLibrary))
+}
