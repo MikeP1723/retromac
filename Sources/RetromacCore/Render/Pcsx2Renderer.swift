@@ -14,6 +14,9 @@ public enum Pcsx2Renderer {
         "RUp": "SDL-0/-RightY", "RDown": "SDL-0/+RightY", "RLeft": "SDL-0/-RightX", "RRight": "SDL-0/+RightX",
     ]
 
+    static let swappedFaces = ["SDL-0/FaceSouth": "SDL-0/FaceEast", "SDL-0/FaceEast": "SDL-0/FaceSouth",
+                               "SDL-0/FaceWest": "SDL-0/FaceNorth", "SDL-0/FaceNorth": "SDL-0/FaceWest"]
+
     public static func files(_ p: Profile, rules: DisplayRules, paths: Paths, chip: String) -> [RenderedFile] {
         guard p.systems.contains(.ps2) else { return [] }
         var keys: [String: [String: String]] = [
@@ -25,7 +28,7 @@ public enum Pcsx2Renderer {
             "Folders": ["Bios": paths.ps2Bios.path],
             // Metal (GSRendererType 17): not Vulkan, which on macOS is MoltenVK.
             "EmuCore/GS": ["Renderer": "17"],
-            "Pad1": pad,
+            "Pad1": p.swapsFaceButtons ? pad.mapValues { swappedFaces[$0] ?? $0 } : pad,
             // Select+Start, as in RetroArch and Dolphin; with -batch, PCSX2 then exits to ES-DE.
             "Hotkeys": ["ShutdownVM": "SDL-0/Back & SDL-0/Start"],
         ]

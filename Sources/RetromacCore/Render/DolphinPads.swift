@@ -40,6 +40,12 @@ public enum DolphinPads {
 
     static let device = "SDL/0/\(sdlNames[0])"
 
+    /// Exchanges the face-button pairs (S/E, W/N) in a mapping, for pads whose buttons arrive swapped.
+    static func swappingFaces(_ map: [String: String]) -> [String: String] {
+        let swapped = ["Button S": "Button E", "Button E": "Button S", "Button W": "Button N", "Button N": "Button W"]
+        return map.mapValues { swapped[$0] ?? $0 }
+    }
+
     static let gameCube: [String: String] = [
         "Buttons/A": "Button S", "Buttons/B": "Button W", "Buttons/X": "Button E", "Buttons/Y": "Button N",
         "Buttons/Z": "Shoulder R", "Buttons/Start": "Start",

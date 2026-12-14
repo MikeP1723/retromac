@@ -68,7 +68,7 @@ public enum ProfileRenderer {
         keys["log_dir"] = support.appending(path: "logs").path
         keys["recording_output_directory"] = support.appending(path: "records").path
         keys["recording_config_directory"] = support.appending(path: "records_config").path
-        keys.merge(ControllerBinds.keys(for: p.controllers, policy: p.facePolicy)) { $1 }
+        keys.merge(ControllerBinds.keys(for: p.controllers, policy: p.facePolicy, swap: p.swapsFaceButtons)) { $1 }
         files.append(RenderedFile(url: paths.retroarchConfig, kind: .retroarchKeys(keys)))
 
         if let preset {

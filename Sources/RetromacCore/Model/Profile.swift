@@ -71,6 +71,12 @@ public struct Profile: Codable, Equatable, Sendable {
     public var networkLibrary: NetworkLibrary?
     /// Progress through the guided Switch setup; nil until the user starts it.
     public var switchSetup: SwitchSetup?
+    /// Exchange A/B and X/Y in the emulators, for Switch-style pads that send buttons by printed label
+    /// (8BitDo Ultimate C): macOS sees them as a Switch Pro controller, so positions come out swapped.
+    /// nil in profiles from before it existed.
+    public var swapFaceButtons: Bool?
+
+    public var swapsFaceButtons: Bool { swapFaceButtons == true }
 
     /// A network library is never written to: no imports, conversions, organizing or created folders.
     public var isLibraryReadOnly: Bool { networkLibrary != nil }
