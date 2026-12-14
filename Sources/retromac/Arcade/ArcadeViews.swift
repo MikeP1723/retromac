@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-/// The window's ground: the night-sky gradient with faint scanlines over it.
+/// The window's ground: the night-sky gradient. Scanlines come from `crtOverlay()`.
 struct ArcadeBackground: View {
     var body: some View {
-        ZStack {
-            RadialGradient(colors: [Arcade.bgTop.color, Arcade.bgMid.color, Arcade.bgBottom.color],
-                           center: UnitPoint(x: 0.5, y: 0.25), startRadius: 0, endRadius: 900)
-            Scanlines(opacity: 0.035)
-        }
+        RadialGradient(colors: [Arcade.bgTop.color, Arcade.bgMid.color, Arcade.bgBottom.color],
+                       center: UnitPoint(x: 0.5, y: 0.25), startRadius: 0, endRadius: 900)
         .ignoresSafeArea()
         .allowsHitTesting(false)
     }

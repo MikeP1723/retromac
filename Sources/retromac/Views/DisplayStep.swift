@@ -4,6 +4,12 @@ import SwiftUI
 
 struct DisplayStep: View {
     @Bindable var model: WizardModel
+    @AppStorage(ScreenEffect.defaultsKey) private var screenEffect = ScreenEffect.standard.rawValue
+
+    /// Unknown stored values read as the default.
+    private var effect: Binding<ScreenEffect> {
+        Binding { ScreenEffect(rawValue: screenEffect) ?? .standard } set: { screenEffect = $0.rawValue }
+    }
 
     var body: some View {
         let d = model.profile.display
@@ -32,6 +38,15 @@ struct DisplayStep: View {
                 ])
                 ArcadeRow("Shader", model.shaderDescription)
                 ArcadeRow("Pixels per degree", model.pixelsPerDegree.formatted(.number.precision(.fractionLength(0))))
+            }
+            ArcadePanel("retromac's screen") {
+                ArcadeSegmented("Screen effect", selection: effect, options: [
+                    (ScreenEffect.full, ScreenEffect.full.title, "Full"),
+                    (ScreenEffect.light, ScreenEffect.light.title, "Light"),
+                    (ScreenEffect.off, ScreenEffect.off.title, "Off"),
+                ])
+                Text("Scanlines and glow over retromac's own windows. Your games aren't affected.")
+                    .foregroundStyle(Arcade.lavender.color)
             }
         }
     }
