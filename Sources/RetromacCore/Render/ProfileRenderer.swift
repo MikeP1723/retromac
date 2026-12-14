@@ -102,7 +102,7 @@ public enum ProfileRenderer {
         }
 
         files += DolphinRenderer.files(p, rules: rules, paths: paths, chip: chip)
-        files += XemuRenderer.files(p, rules: rules, paths: paths, chip: chip)
+        files += XemuRenderer.files(p, rules: rules, paths: paths, chip: chip, bios: bios)
         files += Pcsx2Renderer.files(p, rules: rules, paths: paths, chip: chip)
         files += RyubingRenderer.files(p, paths: paths)
 

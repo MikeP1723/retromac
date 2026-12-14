@@ -4,7 +4,11 @@ import Foundation
 /// xemu (original Xbox) settings. Key names from xemu's config_spec.yml. Input isn't written:
 /// `input.auto_bind` (on by default) binds the first controller to port 1.
 public enum XemuRenderer {
-    public static func files(_ p: Profile, rules: DisplayRules, paths: Paths, chip: String) -> [RenderedFile] {
+    /// The flash ROM slot: Complex 4627, or a debug BIOS standing in for it.
+    static let flashSlot = "Complex_4627.bin"
+
+    public static func files(_ p: Profile, rules: DisplayRules, paths: Paths, chip: String,
+                             bios: [BiosFile] = BiosFile.known) -> [RenderedFile] {
         guard p.systems.contains(.xbox) else { return [] }
         var keys: [String: [String: TomlValue]] = [
             "general": [
@@ -16,7 +20,8 @@ public enum XemuRenderer {
             // BIOS files live with the others in RetroArch's system folder, where the importer files them.
             "sys.files": [
                 "bootrom_path": .string(paths.retroarchSystem.appending(path: "mcpx_1.0.bin").path),
-                "flashrom_path": .string(paths.retroarchSystem.appending(path: "Complex_4627.bin").path),
+                "flashrom_path": .string(paths.retroarchSystem.appending(
+                    path: BiosStatus.file(for: flashSlot, in: paths.retroarchSystem, known: bios) ?? flashSlot).path),
                 "hdd_path": .string(paths.xemuHDD.path),
             ],
             // display.renderer stays xemu's default (OpenGL): Vulkan here is MoltenVK.

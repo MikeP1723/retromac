@@ -12,13 +12,16 @@ public struct BiosFile: Equatable, Hashable, Sendable {
     public let md5: String
     /// The sizes the dump circulates at; a file of any other size is never hashed.
     public let sizes: Set<Int>
+    /// Files sharing a slot are alternatives: any one of them satisfies it. Defaults to the file's own name.
+    public let slot: String
 
-    public init(system: SystemID, fileName: String, region: String, md5: String, sizes: Set<Int>) {
+    public init(system: SystemID, fileName: String, region: String, md5: String, sizes: Set<Int>, slot: String? = nil) {
         self.system = system
         self.fileName = fileName
         self.region = region
         self.md5 = md5
         self.sizes = sizes
+        self.slot = slot ?? fileName
     }
 
     public init(system: SystemID, fileName: String, region: String, md5: String, size: Int = 524_288) {
@@ -37,6 +40,10 @@ public struct BiosFile: Equatable, Hashable, Sendable {
         // sizes are hashed.
         BiosFile(system: .xbox, fileName: "Complex_4627.bin", region: "All", md5: "39cee882148a87f93cb440b99dde3ceb",
                  sizes: [262_144, 1_048_576]),
+        // xemu boots games with a debug BIOS too. This MD5 is the 4627 debug dump as it circulates; no
+        // independent published hash was found to confirm it.
+        BiosFile(system: .xbox, fileName: "xbox-4627_debug.bin", region: "All", md5: "e8dd61cc6abdbd06aac185e371312dc1",
+                 sizes: [1_048_576], slot: "Complex_4627.bin"),
     ]
 
     static func md5(_ data: Data) -> String {
@@ -65,9 +72,18 @@ public enum BiosStatus {
         return found
     }
 
-    /// The file names `system` still needs, in table order.
+    /// The slots `system` still needs, in table order; a slot is filled by any one of its files.
     public static func missing(_ system: SystemID, in directory: URL, known: [BiosFile] = BiosFile.known) -> [String] {
-        let have = Set((present(in: directory, known: known)[system] ?? []).map(\.fileName))
-        return known.filter { $0.system == system && !have.contains($0.fileName) }.map(\.fileName)
+        let filled = Set((present(in: directory, known: known)[system] ?? []).map(\.slot))
+        var out: [String] = []
+        for bios in known where bios.system == system && !filled.contains(bios.slot) && !out.contains(bios.slot) {
+            out.append(bios.slot)
+        }
+        return out
+    }
+
+    /// The file present for `slot`, in table order; nil when the slot is empty.
+    public static func file(for slot: String, in directory: URL, known: [BiosFile] = BiosFile.known) -> String? {
+        known.first { $0.slot == slot && BiosFile.match(directory.appending(path: $0.fileName), in: [$0]) != nil }?.fileName
     }
 }
