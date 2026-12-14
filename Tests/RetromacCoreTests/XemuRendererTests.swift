@@ -59,3 +59,31 @@ private func esdeSystemsXML(_ files: [RenderedFile]) -> String? {
     try flash.write(to: paths.retroarchSystem.appending(path: "Complex_4627.bin"))
     #expect(xml().contains("<name>xbox</name>"))
 }
+@Test func aDebugBiosStandsInForComplex4627() throws {
+    // xemu boots games with a debug BIOS or a modded retail one; either fills the flash ROM slot.
+    let home = try makeTempDir(), paths = Paths(home: home)
+    let mcpx = Data(repeating: 1, count: 512), debug = Data(repeating: 3, count: 1_048_576)
+    let table = [BiosFile(system: .xbox, fileName: "mcpx_1.0.bin", region: "All", md5: BiosFile.md5(mcpx), size: 512),
+                 BiosFile(system: .xbox, fileName: "Complex_4627.bin", region: "All", md5: "00", size: 262_144),
+                 BiosFile(system: .xbox, fileName: "xbox-4627_debug.bin", region: "All", md5: BiosFile.md5(debug),
+                          sizes: [1_048_576], slot: "Complex_4627.bin")]
+    let p = profile(systems: [.xbox], library: home.appending(path: "Library"))
+    func rendered() -> [RenderedFile] {
+        ProfileRenderer.render(p, manifest: try! .bundled(), rules: try! .bundled(), paths: paths, chip: "Apple M4 Pro", bios: table)
+    }
+    try FileManager.default.createDirectory(at: paths.retroarchSystem, withIntermediateDirectories: true)
+    try mcpx.write(to: paths.retroarchSystem.appending(path: "mcpx_1.0.bin"))
+    #expect(BiosStatus.missing(.xbox, in: paths.retroarchSystem, known: table) == ["Complex_4627.bin"])
+    #expect(tomlKeys(rendered(), paths.xemuConfig)?["sys.files"]?["flashrom_path"]
+            == .string(paths.retroarchSystem.appending(path: "Complex_4627.bin").path))
+    try debug.write(to: paths.retroarchSystem.appending(path: "xbox-4627_debug.bin"))
+    #expect(BiosStatus.missing(.xbox, in: paths.retroarchSystem, known: table).isEmpty)
+    #expect(tomlKeys(rendered(), paths.xemuConfig)?["sys.files"]?["flashrom_path"]
+            == .string(paths.retroarchSystem.appending(path: "xbox-4627_debug.bin").path))
+    #expect(esdeSystemsXML(rendered())?.contains("<name>xbox</name>") == true)
+}
+@Test func the4627DebugBiosIsKnown() throws {
+    let debug = try #require(BiosFile.known.first { $0.md5 == "e8dd61cc6abdbd06aac185e371312dc1" })
+    #expect(debug.system == .xbox && debug.fileName == "xbox-4627_debug.bin" && debug.sizes == [1_048_576])
+    #expect(debug.slot == "Complex_4627.bin")
+}

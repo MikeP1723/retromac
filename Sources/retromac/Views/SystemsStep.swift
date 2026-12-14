@@ -56,11 +56,12 @@ struct SystemsStep: View {
             return Ps2Bios.first(in: model.paths.ps2Bios) == nil
                 ? "Needs your PlayStation 2's BIOS file. Add it in Games like any game file." : "BIOS found."
         case .xbox:
+            let flash = "a BIOS xemu can boot games with (Complex_4627.bin or the 4627 debug BIOS)"
             let missing = BiosStatus.missing(.xbox, in: model.paths.retroarchSystem)
             switch missing.count {
             case 0: return "BIOS found."
-            case 1: return "Still needs \(missing[0])."
-            default: return "Needs your Xbox's MCPX boot ROM (mcpx_1.0.bin) and BIOS (Complex_4627.bin). Add them in Games like any game file."
+            case 1: return missing[0] == "Complex_4627.bin" ? "Still needs \(flash)." : "Still needs \(missing[0])."
+            default: return "Needs your Xbox's MCPX boot ROM (mcpx_1.0.bin) and \(flash). Add them in Games like any game file."
             }
         default:
             return nil

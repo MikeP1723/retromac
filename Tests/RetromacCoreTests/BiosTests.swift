@@ -123,7 +123,8 @@ private func fakeData(_ count: Int, seed: UInt8) -> Data {
     try mcpx.write(to: dir.appending(path: "mcpx_1.0.bin"))
     #expect(BiosStatus.present(in: dir, known: table)[.xbox]?.map(\.fileName) == ["mcpx_1.0.bin"])
     #expect(BiosStatus.missing(.xbox, in: dir, known: table) == ["Complex_4627.bin"])
-    #expect(BiosFile.known.filter { $0.system == .xbox }.map(\.fileName) == ["mcpx_1.0.bin", "Complex_4627.bin"])
+    // Two slots: the MCPX boot ROM and the flash ROM (Complex 4627, or the debug BIOS in its place).
+    #expect(Set(BiosFile.known.filter { $0.system == .xbox }.map(\.slot)) == ["mcpx_1.0.bin", "Complex_4627.bin"])
 }
 @Test func aBiosListedAtTwoSizesMatchesEither() throws {
     // The Complex 4627 dump's size was never confirmed; it circulates as 256 KiB and as 1 MiB.
