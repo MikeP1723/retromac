@@ -8,7 +8,7 @@ import Testing
     #expect(ManifestPolicy.violations(m).isEmpty)
     #expect(Set(m.cores.map(\.system)).union(m.apps.flatMap { $0.systems ?? [] }) == Set(m.installableSystems))
     #expect(Set(m.apps.map(\.id)) == ["retroarch", "esde", "dolphin", "xemu", "pcsx2"])
-    #expect(m.manifestVersion == 1); #expect(m.minAppVersion == "0.1.0")
+    #expect(m.manifestVersion >= 1); #expect(m.minAppVersion == "0.1.0")  // check-upstream --write increments manifestVersion on every bump
 }
 
 @Test func discCoresAreInstallable() throws {

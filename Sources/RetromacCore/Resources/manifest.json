@@ -1,115 +1,167 @@
 {
-  "schemaVersion": 1,
-  "manifestVersion": 1,
-  "minAppVersion": "0.1.0",
-  "apps": [
+  "apps" : [
     {
-      "id": "retroarch",
-      "version": "1.22.2",
-      "url": "https://buildbot.libretro.com/stable/1.22.2/apple/osx/universal/RetroArch_Metal.dmg",
-      "sha256": "81b79121ba26d539064ae13b4d0419a120c3d165afbe656cf5f5412b15fdb434",
-      "license": "GPL-3.0-or-later",
-      "arch": "universal",
-      "rosetta": false,
-      "appName": "RetroArch.app",
-      "upstream": { "kind": "libretroStable", "project": "RetroArch",
-                    "assetPattern": "https://buildbot.libretro.com/stable/{version}/apple/osx/universal/RetroArch_Metal.dmg" }
+      "appName" : "RetroArch.app",
+      "arch" : "universal",
+      "id" : "retroarch",
+      "license" : "GPL-3.0-or-later",
+      "rosetta" : false,
+      "sha256" : "81b79121ba26d539064ae13b4d0419a120c3d165afbe656cf5f5412b15fdb434",
+      "upstream" : {
+        "assetPattern" : "https://buildbot.libretro.com/stable/{version}/apple/osx/universal/RetroArch_Metal.dmg",
+        "kind" : "libretroStable",
+        "project" : "RetroArch"
+      },
+      "url" : "https://buildbot.libretro.com/stable/1.22.2/apple/osx/universal/RetroArch_Metal.dmg",
+      "version" : "1.22.2"
     },
     {
-      "id": "esde",
-      "version": "3.5.0",
-      "url": "https://packages.es-de.org/release/3.5.0/ES-DE_3.5.0-arm64.dmg",
-      "sha256": "060bd289fa17f8f07bac2eb688698047f7be79b80495983f08580b5f1a046e1e",
-      "license": "MIT",
-      "arch": "arm64",
-      "rosetta": false,
-      "appName": "ES-DE.app",
-      "upstream": { "kind": "pageLink", "project": "https://es-de.org/",
-                    "assetPattern": "https://packages\\.es-de\\.org/release/([0-9.]+)/ES-DE_\\1-arm64\\.dmg" }
-    }
-,
-    {
-      "id": "dolphin",
-      "version": "2609",
-      "url": "https://dl.dolphin-emu.org/releases/2609/dolphin-2609-universal.dmg",
-      "sha256": "b8910a6f8710cbe93b916f5b3867a46e67e49aa8272657d282d4accae359cd6b",
-      "license": "GPL-2.0-or-later",
-      "arch": "universal",
-      "rosetta": false,
-      "appName": "Dolphin.app",
-      "systems": ["gc", "wii"]
+      "appName" : "ES-DE.app",
+      "arch" : "arm64",
+      "id" : "esde",
+      "license" : "MIT",
+      "rosetta" : false,
+      "sha256" : "060bd289fa17f8f07bac2eb688698047f7be79b80495983f08580b5f1a046e1e",
+      "upstream" : {
+        "assetPattern" : "https://packages\\.es-de\\.org/release/([0-9.]+)/ES-DE_\\1-arm64\\.dmg",
+        "kind" : "pageLink",
+        "project" : "https://es-de.org/"
+      },
+      "url" : "https://packages.es-de.org/release/3.5.0/ES-DE_3.5.0-arm64.dmg",
+      "version" : "3.5.0"
     },
     {
-      "id": "xemu",
-      "version": "0.8.139",
-      "url": "https://github.com/xemu-project/xemu/releases/download/v0.8.139/xemu-0.8.139-macos-universal.zip",
-      "sha256": "9817aaa5e187a698416271a6ddc083a40d7ff5e09c3231cff32a692638c7427d",
-      "license": "GPL-2.0-only",
-      "arch": "universal",
-      "rosetta": false,
-      "appName": "xemu.app",
-      "systems": ["xbox"],
-      "upstream": { "kind": "githubRelease", "project": "xemu-project/xemu",
-                    "assetPattern": "^xemu-[0-9.]+-macos-universal\\.zip$" }
+      "appName" : "Dolphin.app",
+      "arch" : "universal",
+      "id" : "dolphin",
+      "license" : "GPL-2.0-or-later",
+      "rosetta" : false,
+      "sha256" : "b8910a6f8710cbe93b916f5b3867a46e67e49aa8272657d282d4accae359cd6b",
+      "systems" : [
+        "gc",
+        "wii"
+      ],
+      "url" : "https://dl.dolphin-emu.org/releases/2609/dolphin-2609-universal.dmg",
+      "version" : "2609"
     },
     {
-      "id": "pcsx2",
-      "version": "2.8.2",
-      "url": "https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-macos-Qt.tar.xz",
-      "sha256": "3ed9eb40a33eae67134142c24255a079be444f0616ca29575a04a37981f7d426",
-      "license": "GPL-3.0-or-later",
-      "arch": "x86_64",
-      "rosetta": true,
-      "appName": "PCSX2.app",
-      "archiveAppName": "PCSX2-v2.8.2.app",
-      "systems": ["ps2"],
-      "upstream": { "kind": "githubRelease", "project": "PCSX2/pcsx2",
-                    "assetPattern": "^pcsx2-v[0-9.]+-macos-Qt\\.tar\\.xz$" }
+      "appName" : "xemu.app",
+      "arch" : "universal",
+      "id" : "xemu",
+      "license" : "GPL-2.0-only",
+      "rosetta" : false,
+      "sha256" : "7453f0af9c4d1e9dabefe2fbb2b6c25ef79b4f26231d322ab9a8335e26901985",
+      "systems" : [
+        "xbox"
+      ],
+      "upstream" : {
+        "assetPattern" : "^xemu-[0-9.]+-macos-universal\\.zip$",
+        "kind" : "githubRelease",
+        "project" : "xemu-project/xemu"
+      },
+      "url" : "https://github.com/xemu-project/xemu/releases/download/v0.8.140/xemu-0.8.140-macos-universal.zip",
+      "version" : "0.8.140"
+    },
+    {
+      "appName" : "PCSX2.app",
+      "arch" : "x86_64",
+      "archiveAppName" : "PCSX2-v2.8.2.app",
+      "id" : "pcsx2",
+      "license" : "GPL-3.0-or-later",
+      "rosetta" : true,
+      "sha256" : "3ed9eb40a33eae67134142c24255a079be444f0616ca29575a04a37981f7d426",
+      "systems" : [
+        "ps2"
+      ],
+      "upstream" : {
+        "assetPattern" : "^pcsx2-v[0-9.]+-macos-Qt\\.tar\\.xz$",
+        "kind" : "githubRelease",
+        "project" : "PCSX2/pcsx2"
+      },
+      "url" : "https://github.com/PCSX2/pcsx2/releases/download/v2.8.2/pcsx2-v2.8.2-macos-Qt.tar.xz",
+      "version" : "2.8.2"
     }
   ],
-  "assets": [
+  "assets" : [
     {
-      "id": "xemu-hdd",
-      "version": "1.0",
-      "url": "https://github.com/xemu-project/xemu-hdd-image/releases/download/1.0/xbox_hdd.qcow2.zip",
-      "sha256": "d9f5a4c1224ff24cf9066067bda70cc8b9c874ea22b9c542eb2edbfc4621bb39",
-      "license": "LicenseRef-xemu-hdd-image-copyright-free",
-      "system": "xbox",
-      "fileName": "xbox_hdd.qcow2"
+      "fileName" : "xbox_hdd.qcow2",
+      "id" : "xemu-hdd",
+      "license" : "LicenseRef-xemu-hdd-image-copyright-free",
+      "sha256" : "d9f5a4c1224ff24cf9066067bda70cc8b9c874ea22b9c542eb2edbfc4621bb39",
+      "system" : "xbox",
+      "url" : "https://github.com/xemu-project/xemu-hdd-image/releases/download/1.0/xbox_hdd.qcow2.zip",
+      "version" : "1.0"
     }
   ],
-  "cores": [
-    { "id": "mesen", "version": "0.9.9", "system": "nes", "libraryName": "Mesen", "file": "mesen_libretro.dylib",
-      "url": "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mesen_libretro.dylib.zip", "sha256": null, "license": "GPL-3.0-or-later", "arch": "arm64", "rosetta": false },
-    { "id": "bsnes", "version": "115", "system": "snes", "libraryName": "bsnes", "file": "bsnes_libretro.dylib",
-      "url": "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/bsnes_libretro.dylib.zip", "sha256": null, "license": "GPL-3.0-only", "arch": "arm64", "rosetta": false },
-    { "id": "blastem", "version": "v0.6.3-pre", "system": "genesis", "libraryName": "BlastEm", "file": "blastem_libretro.dylib",
-      "url": "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/blastem_libretro.dylib.zip", "sha256": null, "license": "GPL-3.0-or-later", "arch": "arm64", "rosetta": false },
-    { "id": "mupen64plus_next", "version": "1.0", "system": "n64", "libraryName": "Mupen64Plus-Next", "file": "mupen64plus_next_libretro.dylib",
-      "url": "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mupen64plus_next_libretro.dylib.zip", "sha256": null, "license": "GPL-2.0-or-later", "arch": "arm64", "rosetta": false },
+  "cores" : [
     {
-      "id": "pcsx_rearmed",
-      "version": "r24",
-      "system": "psx",
-      "libraryName": "PCSX-ReARMed",
-      "file": "pcsx_rearmed_libretro.dylib",
-      "url": "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/pcsx_rearmed_libretro.dylib.zip",
-      "sha256": null,
-      "license": "GPL-2.0-or-later",
-      "arch": "arm64",
-      "rosetta": false
+      "arch" : "arm64",
+      "file" : "mesen_libretro.dylib",
+      "id" : "mesen",
+      "libraryName" : "Mesen",
+      "license" : "GPL-3.0-or-later",
+      "rosetta" : false,
+      "system" : "nes",
+      "url" : "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mesen_libretro.dylib.zip",
+      "version" : "0.9.9"
     },
     {
-      "id": "mednafen_saturn",
-      "version": "v0.9.45.1",
-      "system": "saturn",
-      "libraryName": "Beetle Saturn",
-      "file": "mednafen_saturn_libretro.dylib",
-      "url": "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mednafen_saturn_libretro.dylib.zip",
-      "sha256": null,
-      "license": "GPL-2.0-or-later",
-      "arch": "arm64",
-      "rosetta": false
+      "arch" : "arm64",
+      "file" : "bsnes_libretro.dylib",
+      "id" : "bsnes",
+      "libraryName" : "bsnes",
+      "license" : "GPL-3.0-only",
+      "rosetta" : false,
+      "system" : "snes",
+      "url" : "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/bsnes_libretro.dylib.zip",
+      "version" : "115"
+    },
+    {
+      "arch" : "arm64",
+      "file" : "blastem_libretro.dylib",
+      "id" : "blastem",
+      "libraryName" : "BlastEm",
+      "license" : "GPL-3.0-or-later",
+      "rosetta" : false,
+      "system" : "genesis",
+      "url" : "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/blastem_libretro.dylib.zip",
+      "version" : "v0.6.3-pre"
+    },
+    {
+      "arch" : "arm64",
+      "file" : "mupen64plus_next_libretro.dylib",
+      "id" : "mupen64plus_next",
+      "libraryName" : "Mupen64Plus-Next",
+      "license" : "GPL-2.0-or-later",
+      "rosetta" : false,
+      "system" : "n64",
+      "url" : "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mupen64plus_next_libretro.dylib.zip",
+      "version" : "1.0"
+    },
+    {
+      "arch" : "arm64",
+      "file" : "pcsx_rearmed_libretro.dylib",
+      "id" : "pcsx_rearmed",
+      "libraryName" : "PCSX-ReARMed",
+      "license" : "GPL-2.0-or-later",
+      "rosetta" : false,
+      "system" : "psx",
+      "url" : "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/pcsx_rearmed_libretro.dylib.zip",
+      "version" : "r24"
+    },
+    {
+      "arch" : "arm64",
+      "file" : "mednafen_saturn_libretro.dylib",
+      "id" : "mednafen_saturn",
+      "libraryName" : "Beetle Saturn",
+      "license" : "GPL-2.0-or-later",
+      "rosetta" : false,
+      "system" : "saturn",
+      "url" : "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mednafen_saturn_libretro.dylib.zip",
+      "version" : "v0.9.45.1"
     }
-  ]
+  ],
+  "manifestVersion" : 2,
+  "minAppVersion" : "0.1.0",
+  "schemaVersion" : 1
 }
