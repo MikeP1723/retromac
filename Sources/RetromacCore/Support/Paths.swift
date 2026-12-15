@@ -70,6 +70,11 @@ public struct Paths: Sendable {
     public var xemuHDD: URL { xemuSupport.appending(path: "xbox_hdd.qcow2") }
 
     public var xemuConfig: URL { xemuSupport.appending(path: "xemu/xemu.toml") }
+    public var xemuExecutable: URL { applications.appending(path: "xemu.app/Contents/MacOS/xemu") }
+    /// ES-DE's Xbox command on a network library (see XemuLauncher).
+    public var xemuLauncher: URL { root.appending(path: "bin/xemu-launch") }
+    /// The one Xbox game copied from a network library; a cache, so macOS may clear it.
+    public var xboxDiscCache: URL { home.appending(path: "Library/Caches/retromac/xbox-disc") }
 
     /// Ryubing (Switch), which the user installs themselves; it keeps its macOS name, Ryujinx.
     public var ryubingApp: URL { systemApplications.appending(path: "Ryujinx.app") }

@@ -58,7 +58,7 @@ public struct Applier: Sendable {
             case .esdeSystems(let ours): final = try ESDESystems.merge(existing: current, ours: ours)
             case .iniKeys(let keys): final = IniConfig.merge(existing: current ?? "", owned: keys)
             case .tomlKeys(let keys): final = TomlConfig.merge(existing: current ?? "", owned: keys)
-            case .whole(let text): final = text
+            case .whole(let text), .script(let text): final = text
             case .esdeCollection(let library): final = ESDECollections.merge(existing: current ?? "", library: library)
             case .ryubingConfig(let dir, let replacing):
                 guard let merged = RyubingConfig.merge(existing: current, gameDir: dir, replacing: replacing) else {
@@ -76,6 +76,10 @@ public struct Applier: Sendable {
         for (url, content) in changed {
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try content.write(to: url, atomically: true, encoding: .utf8)
+        }
+        for file in files {
+            guard case .script = file.kind else { continue }
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.url.path)
         }
         for dir in newDirs {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)

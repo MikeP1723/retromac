@@ -38,7 +38,10 @@ public enum ESDESystems {
     /// ES-DE's games open straight to the game.
     static let ryubingCommand = "%EMULATOR_RYUJINX% --fullscreen --docked-mode --hide-updates %ROM%"
 
-    public static func xml(for systems: Set<SystemID>, manifest: Manifest, library: URL) -> String {
+    /// Xbox on a network library: XemuLauncher copies the game to this Mac, then starts xemu on the copy.
+    static let xemuLauncherCommand = "%EMULATOR_RETROMAC_XEMU% %ROM%"
+
+    public static func xml(for systems: Set<SystemID>, manifest: Manifest, library: URL, copiesXboxDiscs: Bool = false) -> String {
         var out = "<?xml version=\"1.0\"?>\n<systemList>\n"
         for system in SystemID.allCases where systems.contains(system) {
             guard let info = info[system] else { continue }
@@ -48,7 +51,7 @@ public enum ESDESystems {
                 command = "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/\(core.file) %ROM%"
             } else if let app = manifest.app(for: system), let standalone = standalones[app.id] {
                 label = standalone.label
-                command = standalone.command
+                command = system == .xbox && copiesXboxDiscs ? xemuLauncherCommand : standalone.command
             } else if system == .switch {
                 label = "Ryubing"
                 command = ryubingCommand
@@ -82,7 +85,7 @@ public enum ESDESystems {
     public static func findRules(paths: Paths) -> String {
         let emulators = [("RETROARCH", paths.retroarchExecutable)]
             + standalones.values.sorted { $0.rule < $1.rule }.map { ($0.rule, paths.applications.appending(path: $0.executable)) }
-            + [("RYUJINX", paths.ryubingExecutable)]
+            + [("RYUJINX", paths.ryubingExecutable), ("RETROMAC_XEMU", paths.xemuLauncher)]
         var out = """
             <?xml version="1.0"?>
             <!-- Managed by retromac — edits will be overwritten -->
@@ -137,6 +140,7 @@ public enum ESDESystems {
     private static func isOurs(_ system: XMLElement) -> Bool {
         guard let command = system.elements(forName: "command").first?.stringValue else { return false }
         return command.hasPrefix("%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/") || command == ryubingCommand
+            || command == xemuLauncherCommand
             || standalones.values.contains { $0.command == command }
     }
 }
