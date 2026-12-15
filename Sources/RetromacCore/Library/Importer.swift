@@ -97,6 +97,7 @@ public struct Importer: Sendable {
     static let unrecognized = "not a recognized NES, SNES, Genesis or N64 image"
     static let unrecognizedImage = "not a recognized game image"
     public static let gameOnReadOnlyLibrary = "games come from your network library; put it on the share instead"
+    public static let unrecognizedOnReadOnlyLibrary = "not a BIOS file retromac recognizes; games go on your network share"
     /// Archives holding disc images may be large; beyond this they aren't unpacked.
     static let maxArchiveBytes = 16 << 30
 
@@ -588,8 +589,12 @@ public struct Importer: Sendable {
         candidates.map { item in
             var item = item
             switch item.status {
-            case .identified, .unverified, .unidentified:
+            case .identified, .unverified:
                 item.status = .failed(gameOnReadOnlyLibrary)
+                item.files = []
+            case .unidentified:
+                // Could be a game or a BIOS version retromac doesn't know; don't claim it's a game.
+                item.status = .failed(unrecognizedOnReadOnlyLibrary)
                 item.files = []
             default: break
             }

@@ -140,3 +140,12 @@ private func lib(_ text: String) throws -> NetworkLibrary {
     let refused = try #require(added.first { $0.source.hasSuffix("game.nes") })
     #expect(refused.status == .failed(Importer.gameOnReadOnlyLibrary))
 }
+@Test func anUnrecognizedFileOnAReadOnlyLibraryIsNotCalledAGame() throws {
+    // A BIOS version retromac doesn't know reaches here as unidentified; telling the user to put it on the share misleads.
+    let rig = try ImportRig()
+    let file = try rig.drop("complex_4627v1.0.bin", Data(count: 1_048_576))
+    let importer = Importer(libraryRoot: rig.library, dats: DatStore(paths: rig.paths), runner: ProcessRunner(),
+                            biosDirectory: rig.dir.appending(path: "system"), readOnly: true)
+    let (_, candidates) = try importer.analyze([file])
+    #expect(candidates.map(\.status) == [.failed(Importer.unrecognizedOnReadOnlyLibrary)])
+}

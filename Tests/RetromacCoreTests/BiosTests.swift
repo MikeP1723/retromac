@@ -139,3 +139,18 @@ private func fakeData(_ count: Int, seed: UInt8) -> Data {
     let complex = try #require(BiosFile.known.first { $0.fileName == "Complex_4627.bin" })
     #expect(complex.sizes == [262_144, 1_048_576])
 }
+@Test func complex4627V10IsKnownAtBothSizes() {
+    // Complex 4627 circulates in more than one version; v1.0 is a different dump from the one Batocera lists.
+    let complex = BiosFile.known.filter { $0.system == .xbox && $0.fileName == "Complex_4627.bin" }
+    #expect(complex.contains { $0.md5 == "4132e24c64b7a8d4ea34ff448051e923" && $0.sizes == [262_144] })
+    #expect(complex.contains { $0.md5 == "ec00e31e746de2473acfe7903c5a4cb7" && $0.sizes == [1_048_576] })
+}
+@Test func eitherVersionOfABiosFillsItsSlot() throws {
+    let dir = try makeTempDir()
+    let a = fakeData(262_144, seed: 7), b = fakeData(262_144, seed: 8)
+    let table = [BiosFile(system: .xbox, fileName: "Complex_4627.bin", region: "All", md5: md5(a), sizes: [262_144]),
+                 BiosFile(system: .xbox, fileName: "Complex_4627.bin", region: "All", md5: md5(b), sizes: [262_144])]
+    try b.write(to: dir.appending(path: "Complex_4627.bin"))
+    #expect(BiosStatus.missing(.xbox, in: dir, known: table).isEmpty)
+    #expect(BiosStatus.file(for: "Complex_4627.bin", in: dir, known: table) == "Complex_4627.bin")
+}
