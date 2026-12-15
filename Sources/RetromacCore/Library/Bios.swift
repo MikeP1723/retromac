@@ -40,6 +40,12 @@ public struct BiosFile: Equatable, Hashable, Sendable {
         // sizes are hashed.
         BiosFile(system: .xbox, fileName: "Complex_4627.bin", region: "All", md5: "39cee882148a87f93cb440b99dde3ceb",
                  sizes: [262_144, 1_048_576]),
+        // Complex 4627 v1.0, a different dump from the one above (ConsoleMods lists that one as v1.02).
+        // Both MD5s were checked against a real v1.0 file: the 1 MiB dump is four copies of the 256 KiB one.
+        BiosFile(system: .xbox, fileName: "Complex_4627.bin", region: "All", md5: "4132e24c64b7a8d4ea34ff448051e923",
+                 sizes: [262_144]),
+        BiosFile(system: .xbox, fileName: "Complex_4627.bin", region: "All", md5: "ec00e31e746de2473acfe7903c5a4cb7",
+                 sizes: [1_048_576]),
         // xemu boots games with a debug BIOS too. This MD5 is the 4627 debug dump as it circulates; no
         // independent published hash was found to confirm it.
         BiosFile(system: .xbox, fileName: "xbox-4627_debug.bin", region: "All", md5: "e8dd61cc6abdbd06aac185e371312dc1",
