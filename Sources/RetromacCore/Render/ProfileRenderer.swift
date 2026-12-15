@@ -19,6 +19,8 @@ public struct RenderedFile: Equatable, Sendable {
         case esdeCollection(library: String)
         /// A file retromac owns entirely.
         case whole(String)
+        /// Like `whole`, and executable.
+        case script(String)
         case directory
     }
 
@@ -112,7 +114,12 @@ public enum ProfileRenderer {
         files.append(RenderedFile(url: paths.esdeRomDirectory, kind: .directory))
         files.append(RenderedFile(url: paths.esdeFindRules,
                                   kind: .whole(ESDESystems.findRules(paths: paths))))
-        files.append(RenderedFile(url: paths.esdeCustomSystems, kind: .esdeSystems(ESDESystems.xml(for: esdeSystems(p, paths: paths, bios: bios), manifest: manifest, library: p.libraryRoot))))
+        files.append(RenderedFile(url: paths.esdeCustomSystems, kind: .esdeSystems(ESDESystems.xml(for: esdeSystems(p, paths: paths, bios: bios), manifest: manifest,
+                                                                                                  library: p.libraryRoot, copiesXboxDiscs: p.isLibraryReadOnly))))
+        if p.isLibraryReadOnly, p.systems.contains(.xbox) {
+            files.append(RenderedFile(url: paths.xemuLauncher,
+                                      kind: .script(XemuLauncher.script(xemu: paths.xemuExecutable, cache: paths.xboxDiscCache))))
+        }
         for collection in ESDECollections.files(paths: paths) {
             files.append(RenderedFile(url: collection, kind: .esdeCollection(library: p.libraryRoot.path)))
         }
