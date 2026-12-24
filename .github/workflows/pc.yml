@@ -60,6 +60,8 @@ jobs:
           test -f "$HOME/.local/share/retropc/profile.json"
       - name: A real install, then RetroArch runs
         run: |
+          # What any desktop has and this bare container doesn't.
+          apt-get install -y --no-install-recommends libasound2 libpulse0 libgl1 libegl1 libxkbcommon0 libudev1
           export HOME="$(mktemp -d)"
           core=pc/src-tauri/target/release/bundle/appimage/squashfs-root/usr/bin/retropc-core
           (echo '{"id":1,"method":"setProfile","params":{"systems":["nes"],"look":"crt"}}'; sleep 2; echo '{"id":2,"method":"install"}'; sleep 120) | "$core" | cut -c1-300 | tee install.log

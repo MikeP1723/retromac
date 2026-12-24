@@ -74,12 +74,13 @@ Windows can't be built on Mike's Mac. It's compiled and tested only in GitHub Ac
   - Verified on the Mac with a headless browser against the real core faking Linux (`RETROPC_CORE_ARGS="--home DIR --platform linux"`): setup → real downloads → home → add a game.
   - `.github/workflows/pc.yml` builds the AppImage and the Windows installer as workflow artifacts. Nothing is published.
   - The manifest's executables are a table in `Paths.executable(appID:)`, not a manifest field as first written above.
+- **Checked in CI on real x86-64 (workflow `RetroPC`):** the AppImage and the Windows installer build; the packaged Linux app opens on a virtual screen and its page reaches the core (screenshot artifact `RetroPC-linux-window`); on both systems the core downloads and installs RetroArch, ES-DE and a core, and the installed RetroArch runs. Windows ships the Swift runtime DLLs beside the core (the toolchain can't link Foundation statically there).
 - **Not done yet (in order):** a launch on real Linux and Windows hardware; Windows 10 7z extraction; app and self-update on PC (the Mac's `Updater` and `SelfUpdater` aren't wired into `PCService`); console mode; network library; Switch (detect-only) on PC; release workflow and `manifest-<platform>.json` publishing; Windows code signing.
 
 ## Open items and risks
 
 - **Cores are not hash-pinned**, on PC as on the Mac (design spec, resolved decision 3: libretro publishes cores only at a mutable `latest/` URL, and re-hosting pinned copies would break the never-re-host rule). An automated security review flagged this on 2026-12-24; it stays Mike's call.
-- **Windows paths.** Settings are written with `URL.path`. Whether Foundation on Windows gives `C:\…`, `C:/…` or `/C:/…` there hasn't been checked, and each emulator has its own tolerance. Needs a Windows test pass before anything ships.
+- **Windows paths: settled for RetroArch and ES-DE.** Foundation gives `C:/Users/…` (drive letter, forward slashes), which is what the settings files get; CI installs for real on Windows and RetroArch starts. Dolphin, PCSX2 and xemu on Windows haven't been run with those paths.
 - **Windows 10 and `.7z`.** Its `tar.exe` can't read LZMA 7z (Windows 11's can). RetroArch, Dolphin and PCSX2 ship as 7z, so Windows 10 needs the standalone 7-Zip extractor fetched first (github.com/ip7z/7zip releases, versioned). Not built yet.
 - **AppImages need FUSE.** Distros without libfuse2 (Ubuntu 22.04 and later by default) can't start a type-2 AppImage; launching with `APPIMAGE_EXTRACT_AND_RUN=1` works around it. To do when Play is wired up.
 - **RetroArch's data on update.** Shaders and controller profiles move into RetroPC's folder at first install and aren't refreshed when RetroArch updates.
