@@ -21,7 +21,7 @@ Ryubing (Nintendo Switch) is installed by the user; retromac neither downloads n
 | RetroArch (Metal, universal) | 1.22.2 | GPL-3.0-or-later | https://buildbot.libretro.com/stable/1.22.2/apple/osx/universal/RetroArch_Metal.dmg |
 | ES-DE (arm64) | 3.5.0 | MIT | https://es-de.org/ |
 | Dolphin (universal) | 2609 | GPL-2.0-or-later | https://dl.dolphin-emu.org/releases/2609/ |
-| xemu (universal) | 0.8.139 | GPL-2.0 | https://github.com/xemu-project/xemu/releases/tag/v0.8.139 |
+| xemu (universal) | 0.8.141 | GPL-2.0 | https://github.com/xemu-project/xemu/releases/tag/v0.8.141 |
 | xemu HDD image | 1.0 | Copyright-free formatted image | https://github.com/xemu-project/xemu-hdd-image/releases/tag/1.0 |
 | PCSX2 (Qt) | 2.8.2 | GPL-3.0 | https://github.com/PCSX2/pcsx2/releases/tag/v2.8.2 |
 | Mesen libretro core | 0.9.9 | GPL-3.0-or-later | https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/ |
