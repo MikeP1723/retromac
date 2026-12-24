@@ -78,7 +78,7 @@ public struct Installer: Sendable {
     }
 
     public func install(systems: Set<SystemID>) async throws -> InstallReport {
-        let violations = ManifestPolicy.violations(manifest)
+        let violations = ManifestPolicy.violations(manifest, platform: paths.platform)
         guard violations.isEmpty else { throw InstallError.policy(violations) }
         var state = try InstallState.load(from: paths.state)
         // Anything this installer writes is in the Application Support layout, never a legacy one.
@@ -181,6 +181,10 @@ public struct Installer: Sendable {
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         do {
             try await withTempDir { tmp in
+                if paths.platform != .macos {
+                    try await stagePCApp(app, staging: staging, tmp: tmp)
+                    return
+                }
                 let dmg = try await fetch(app.url, id: app.id, sha256: app.sha256, into: tmp)
                 let path = app.url.path.lowercased()
                 if path.hasSuffix(".zip") || path.hasSuffix(".tar.xz") {
@@ -227,6 +231,80 @@ public struct Installer: Sendable {
         }
     }
 
+    /// RetroPC's apps: an AppImage (downloaded as one, or inside an archive) or a folder of program files
+    /// (a zip or 7z whose contents are at the top level or in one folder).
+    func stagePCApp(_ app: AppEntry, staging: URL, tmp: URL) async throws {
+        let fm = FileManager.default
+        let download = try await fetch(app.url, id: app.id, sha256: app.sha256, into: tmp)
+        let target = staging.appending(path: app.appName)
+        let isAppImage = { (name: String) in name.lowercased().hasSuffix(".appimage") }
+        if isAppImage(app.url.lastPathComponent) {
+            try fm.moveItem(at: download, to: target)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
+            return
+        }
+        // Under its own extension: bsdtar reads any format, but the unzip and 7z fallbacks choose by name.
+        let archive = tmp.appending(path: "archive." + app.url.pathExtension.lowercased())
+        try fm.moveItem(at: download, to: archive)
+        let out = tmp.appending(path: "out")
+        try fm.createDirectory(at: out, withIntermediateDirectories: true)
+        try Archive(runner: runner).extract(archive, to: out)
+        let dataRoot: URL
+        if isAppImage(app.appName) {
+            guard let image = Self.find(app.archiveAppName ?? app.appName, under: out) else {
+                throw InstallError.appNotFoundInImage(app.archiveAppName ?? app.appName)
+            }
+            try fm.moveItem(at: image, to: target)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
+            dataRoot = out
+        } else {
+            let top = (try? fm.contentsOfDirectory(at: out, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+            let source: URL
+            if let name = app.archiveAppName {
+                source = out.appending(path: name)
+            } else if top.count == 1, (try? top[0].resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                source = top[0]
+            } else {
+                source = out
+            }
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: source.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+                throw InstallError.appNotFoundInImage(app.archiveAppName ?? app.appName)
+            }
+            try fm.moveItem(at: source, to: target)
+            dataRoot = target
+        }
+        if app.id == "retroarch" { try moveRetroArchData(from: dataRoot) }
+    }
+
+    /// RetroArch's shaders, controller profiles and menu assets ship beside the program (Windows) or in a
+    /// portable home folder (Linux). RetroPC keeps RetroArch's data in its own folder, so they move there,
+    /// unless a copy is already in place.
+    static let retroArchDataFolders = ["assets", "autoconfig", "database", "filters", "info", "overlays", "shaders"]
+
+    func moveRetroArchData(from root: URL) throws {
+        let fm = FileManager.default
+        let isFolder = { (url: URL) -> Bool in
+            var isDirectory: ObjCBool = false
+            return fm.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+        }
+        var source: URL?
+        if isFolder(root.appending(path: "autoconfig")) {
+            source = root
+        } else if let walker = fm.enumerator(at: root, includingPropertiesForKeys: nil) {
+            // Linux: <name>.AppImage.home/.config/retroarch, three hidden levels down.
+            while let url = walker.nextObject() as? URL {
+                if url.lastPathComponent == "autoconfig", isFolder(url) { source = url.deletingLastPathComponent(); break }
+            }
+        }
+        guard let source else { return }
+        try fm.createDirectory(at: paths.retroarchSupport, withIntermediateDirectories: true)
+        for name in Self.retroArchDataFolders where isFolder(source.appending(path: name)) {
+            let destination = paths.retroarchSupport.appending(path: name)
+            if !fm.fileExists(atPath: destination.path) { try fm.moveItem(at: source.appending(path: name), to: destination) }
+        }
+    }
+
     /// Downloads (verifying the sha when pinned) and extracts a core under `dir`.
     public func stageCore(_ core: CoreEntry, in dir: URL) async throws -> (dylib: URL, sha256: String, crc32: String) {
         let work = dir.appending(path: core.id)
@@ -264,6 +342,7 @@ public struct Installer: Sendable {
     /// RetroArch unpacks assets.zip (shaders, controller autoconfig) only on its own first launch,
     /// which is usually the user's first game; unpack it now so that game has both.
     func extractRetroArchAssets() throws {
+        guard paths.platform == .macos else { return }
         let fm = FileManager.default
         let zip = paths.applications.appending(path: "RetroArch.app/Contents/Resources/assets.zip")
         guard fm.fileExists(atPath: zip.path), !fm.fileExists(atPath: paths.retroarchShadersSlang.path) else { return }

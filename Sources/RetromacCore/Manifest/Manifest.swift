@@ -125,8 +125,9 @@ public struct Manifest: Codable, Equatable, Sendable {
         retromac = try c.decodeIfPresent(SelfEntry.self, forKey: .retromac)
     }
 
-    public static func bundled() throws -> Manifest {
-        guard let url = Resources.url("manifest", ext: "json") else {
+    /// The Mac's manifest by default; RetroPC's are separate files, so a shipped retromac never meets one.
+    public static func bundled(platform: Platform = .macos) throws -> Manifest {
+        guard let url = Resources.url(platform == .macos ? "manifest" : "manifest-\(platform.rawValue)", ext: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
         return try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: url))
@@ -139,6 +140,11 @@ public struct Manifest: Codable, Equatable, Sendable {
     /// The standalone emulator for a system that has no core.
     public func app(for system: SystemID) -> AppEntry? {
         apps.first { $0.systems?.contains(system) == true }
+    }
+
+    /// The manifest file a release publishes for `platform`.
+    public static func releaseAssetName(platform: Platform) -> String {
+        platform == .macos ? "manifest.json" : "manifest-\(platform.rawValue).json"
     }
 
     /// A system whose only emulator is x86_64 and runs under Rosetta.

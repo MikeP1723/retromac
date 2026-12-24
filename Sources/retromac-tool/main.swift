@@ -142,7 +142,14 @@ func option(_ name: String, in args: [String]) -> String? {
 func paths(_ args: [String]) -> Paths {
     let home = option("--home", in: args).map { URL(filePath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser
     let apps = option("--applications", in: args).map { URL(filePath: $0) }
-    return Paths(home: home, applications: apps)
+    return Paths(home: home, applications: apps, platform: platform(args))
+}
+
+/// `--platform macos|linux|windows`, for writing another platform's files from this one; else this machine's.
+func platform(_ args: [String]) -> Platform {
+    guard let name = option("--platform", in: args) else { return .current }
+    guard let platform = Platform(rawValue: name) else { fail("unknown platform \(name)") }
+    return platform
 }
 
 func fail(_ message: String) -> Never {
@@ -151,10 +158,10 @@ func fail(_ message: String) -> Never {
 }
 
 /// Downloads every entry, checks pinned shas, and confirms each core archive holds its dylib.
-func verifyManifest() async throws {
-    let manifest = try Manifest.bundled()
+func verifyManifest(_ args: [String]) async throws {
+    let manifest = try Manifest.bundled(platform: platform(args))
     var ok = true
-    for violation in ManifestPolicy.violations(manifest) {
+    for violation in ManifestPolicy.violations(manifest, platform: platform(args)) {
         print("POLICY \(violation)")
         ok = false
     }
@@ -204,14 +211,14 @@ let args = Array(CommandLine.arguments.dropFirst())
 do {
     switch args.first {
     case "verify-manifest":
-        try await verifyManifest()
+        try await verifyManifest(args)
     case "install":
         guard let list = option("--systems", in: args) else { fail(usage) }
         let systems = Set(list.split(separator: ",").map { name in
             guard let s = SystemID(rawValue: String(name)) else { fail("unknown system \(name)") }
             return s
         })
-        let installer = Installer(manifest: try Manifest.bundled(), paths: paths(args),
+        let installer = Installer(manifest: try Manifest.bundled(platform: platform(args)), paths: paths(args),
                                   downloader: URLSessionDownloader(), runner: ProcessRunner())
         let report = try await installer.install(systems: systems)
         print("installed: \(report.installed.joined(separator: ", "))")
@@ -228,7 +235,7 @@ do {
         report.moved.forEach { print("move \($0)") }
         report.leftAlone.forEach { print("leave \($0)") }
         if !args.contains("--dry-run"), let profile = try? Profile.load(from: p.profile) {
-            let manifest = try Manifest.bundled()
+            let manifest = try Manifest.bundled(platform: platform(args))
             let files = ProfileRenderer.render(profile, manifest: manifest, rules: try DisplayRules.bundled(), paths: p)
             let applied = try Applier(paths: p, apps: Applier.blockingApps(manifest: manifest, profile: profile), isRunning: isRunning).apply(files)
             try record(profile, to: p.profile, paths: p)
@@ -271,7 +278,7 @@ do {
         FileHandle.standardOutput.write(try encode(manifest))
     case "apply":
         guard let file = option("--profile", in: args) else { fail(usage) }
-        let manifest = try Manifest.bundled()
+        let manifest = try Manifest.bundled(platform: platform(args))
         let p = paths(args)
         let profile = try Profile.load(from: URL(filePath: file))
         let files = ProfileRenderer.render(profile, manifest: manifest, rules: try DisplayRules.bundled(), paths: p)
