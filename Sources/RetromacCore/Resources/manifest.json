@@ -50,7 +50,7 @@
       "id" : "xemu",
       "license" : "GPL-2.0-only",
       "rosetta" : false,
-      "sha256" : "7453f0af9c4d1e9dabefe2fbb2b6c25ef79b4f26231d322ab9a8335e26901985",
+      "sha256" : "7c0b69484da52f3a11d35064fdcf91b0e4c3c8ed3e97d64542a8ae8b61027807",
       "systems" : [
         "xbox"
       ],
@@ -59,8 +59,8 @@
         "kind" : "githubRelease",
         "project" : "xemu-project/xemu"
       },
-      "url" : "https://github.com/xemu-project/xemu/releases/download/v0.8.140/xemu-0.8.140-macos-universal.zip",
-      "version" : "0.8.140"
+      "url" : "https://github.com/xemu-project/xemu/releases/download/v0.8.141/xemu-0.8.141-macos-universal.zip",
+      "version" : "0.8.141"
     },
     {
       "appName" : "PCSX2.app",
@@ -161,7 +161,7 @@
       "version" : "v0.9.45.1"
     }
   ],
-  "manifestVersion" : 2,
+  "manifestVersion" : 3,
   "minAppVersion" : "0.1.0",
   "schemaVersion" : 1
 }
