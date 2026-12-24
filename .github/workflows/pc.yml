@@ -44,6 +44,25 @@ jobs:
           reply="$( (echo '{"id":1,"method":"state"}'; sleep 2) | HOME="$(mktemp -d)" squashfs-root/usr/bin/retropc-core)"
           echo "$reply"
           echo "$reply" | grep -q '"product":"RetroPC"'
+      - name: The window opens and reaches its core
+        # A picture of the app on a virtual screen, kept with the build: the setup screen only draws its
+        # list of consoles once the page has started the core and had an answer from it.
+        run: |
+          apt-get install -y --no-install-recommends xvfb imagemagick dbus-x11 fonts-dejavu-core
+          export HOME="$(mktemp -d)" WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+          xvfb-run -a -s '-screen 0 1280x1000x24' sh -c '
+            pc/src-tauri/target/release/bundle/appimage/squashfs-root/AppRun > app.log 2>&1 &
+            sleep 25
+            import -window root window.png
+          '
+          cat app.log || true
+          ls -la window.png "$HOME/.local/share/retropc" || true
+          test -f "$HOME/.local/share/retropc/profile.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RetroPC-linux-window
+          path: window.png
       - uses: actions/upload-artifact@v4
         with:
           name: RetroPC-linux
