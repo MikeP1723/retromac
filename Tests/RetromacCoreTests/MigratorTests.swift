@@ -127,7 +127,7 @@ struct LegacyRig {
     #expect(try rig.migrator().run() == MigrationReport())
     #expect(try read(rig.legacy.esde.appending(path: "gamelists/nes/gamelist.xml")) == "<mine/>")
 }
-@Test func blockedAppMoveIsLeftForReinstall() throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func blockedAppMoveIsLeftForReinstall() throws {
     let rig = try LegacyRig()
     try rig.buildLegacy()
     let blocked = rig.legacy.applications.appending(path: "ES-DE.app")
@@ -140,7 +140,7 @@ struct LegacyRig {
     #expect(!rig.exists(rig.legacy.esde))
     #expect(!rig.migrator().isNeeded)
 }
-@Test func dataMoveFailureStillResumes() throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func dataMoveFailureStillResumes() throws {
     let rig = try LegacyRig()
     try rig.buildLegacy()
     let stuck = rig.legacy.root.appending(path: "previous")

@@ -15,7 +15,7 @@ public enum SelfUpdater {
             throw InstallError.checksumMismatch(id: "retromac", expected: entry.sha256, actual: actual)
         }
         let extracted = dir.appending(path: "x")
-        try runner.run("/usr/bin/ditto", ["-x", "-k", zip.path, extracted.path])
+        try Archive(runner: runner).unzip(zip, to: extracted)
         let app = extracted.appending(path: "retromac.app")
         let plist = NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist"))
         let id = plist?["CFBundleIdentifier"] as? String ?? "missing"

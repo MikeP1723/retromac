@@ -40,7 +40,7 @@ extension ImportRig {
     try write("FILE \"Track 1.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nFILE \"Track 2.bin\" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n",
               to: src.appending(path: "Game (U).cue"))
     let zip = rig.drops.appending(path: "game.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", src.path, "Game (U).cue", "Track 1.bin", "Track 2.bin"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", src.path, "Game (U).cue", "Track 1.bin", "Track 2.bin"])
 
     let (session, candidates) = try rig.importer.analyze([zip])
     #expect(candidates.map(\.status) == [.unverified(.psx)])
@@ -113,7 +113,7 @@ extension ImportRig {
     try write("FILE \"Track 1.bin\" BINARY\n  TRACK 01 MODE2/2352\nFILE \"\(escape)\" BINARY\n  TRACK 02 AUDIO\n",
               to: src.appending(path: "Evil.cue"))
     let zip = rig.drops.appending(path: "evil.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", src.path, "Evil.cue", "Track 1.bin"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", src.path, "Evil.cue", "Track 1.bin"])
     let (session, candidates) = try rig.importer.analyze([zip])
     #expect(candidates.map(\.status) == [.failed("the .cue refers to a file outside its folder: \(escape)")])
     _ = try rig.importer.commit(session, candidates)
@@ -211,7 +211,7 @@ final class CountingRunner: CommandRunner, @unchecked Sendable {
     try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
     try nesROM().write(to: staging.appending(path: "one.nes"))
     let zip = rig.drops.appending(path: "pack.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", staging.path, "one.nes"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", staging.path, "one.nes"])
     let runner = CountingRunner()
     let importer = Importer(libraryRoot: rig.library, dats: DatStore(paths: rig.paths), runner: runner)
     let (session, _) = try importer.analyze([zip])
@@ -226,7 +226,7 @@ final class CountingRunner: CommandRunner, @unchecked Sendable {
     try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
     try nesROM().write(to: staging.appending(path: "one.nes"))
     let zip = rig.drops.appending(path: "pack.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", staging.path, "one.nes"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", staging.path, "one.nes"])
     let importer = Importer(libraryRoot: rig.library, dats: DatStore(paths: rig.paths), runner: ProcessRunner(), freeSpace: { _ in 1024 })
     #expect(try importer.analyze([zip]).1.map(\.status) == [.unidentified(reason: "not enough free disk space to unpack")])
 }
@@ -309,7 +309,7 @@ extension ImportRig {
     let src = rig.dir.appending(path: "zipsrc")
     _ = try magicFile(src.appending(path: "app.wuhb"), Array("WUHB".utf8))
     let zip = rig.drops.appending(path: "homebrew.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", src.path, "app.wuhb"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", src.path, "app.wuhb"])
     let nes = try rig.drop("alpha.nes", nesROM())
 
     let (session, candidates) = try rig.importer.analyze([wux, zip, nes])
@@ -353,7 +353,7 @@ extension ImportRig {
     try write(String(repeating: "y", count: 4096), to: src.appending(path: "Game [ABCD01]x/content/data.bin"))  // a look-alike name stays
     try Data(nesROM()).write(to: src.appending(path: "alpha.nes"))
     let zip = rig.drops.appending(path: "dump.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", src.path, "Game [ABCD01]", "Game [ABCD01]x", "alpha.nes"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", src.path, "Game [ABCD01]", "Game [ABCD01]x", "alpha.nes"])
 
     let (session, candidates) = try rig.importer.analyze([zip])
     #expect(candidates.filter { $0.status == .unsupported(.wiiu) }.map(\.source) == ["dump.zip › Game [ABCD01]"])

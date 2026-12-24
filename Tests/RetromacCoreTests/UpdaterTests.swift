@@ -60,7 +60,7 @@ final class CountingDownloader: Downloader, @unchecked Sendable {
 struct FailingMoveIn: FileOps {
     let paths: Paths
     func move(_ from: URL, to: URL) throws {
-        if to.deletingLastPathComponent().standardizedFileURL == paths.retroarchCores.standardizedFileURL,
+        if to.deletingLastPathComponent().standardizedFileURL.path == paths.retroarchCores.standardizedFileURL.path,
            !from.path.hasPrefix(paths.previous.path) {
             throw CocoaError(.fileWriteOutOfSpace)
         }
@@ -99,7 +99,7 @@ struct FailingMoveIn: FileOps {
     #expect(try rig.state().cores["mesen"]?.crc32 == CRC32.hex(of: rig.coreFile))
     #expect(try rig.state().previousCores?["mesen"]?.crc32 == oldCrc)
 }
-@Test func skipsUnmanagedUnlessAdopted() async throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func skipsUnmanagedUnlessAdopted() async throws {
     let rig = try Rig()
     try writePlist(version: "0.9", to: rig.paths.applications.appending(path: "Fake.app"))
     let entry = try appEntry(makeAppDmg(in: rig.dir))
@@ -227,7 +227,7 @@ final class LaunchesLater: @unchecked Sendable {
     #expect(throws: UpdateError.appRunning("RetroArch.app")) { try rig.updater(latest, running: "RetroArch.app").rollback("mesen") }
     #expect(try read(rig.coreFile) == "new")
 }
-@Test func appRollbackSwapsBack() async throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func appRollbackSwapsBack() async throws {
     let rig = try Rig()
     try writePlist(version: "0.9", to: rig.paths.applications.appending(path: "Fake.app"))
     let m = manifest(apps: [try appEntry(makeAppDmg(in: rig.dir))])

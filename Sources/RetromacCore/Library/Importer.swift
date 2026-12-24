@@ -330,7 +330,7 @@ public struct Importer: Sendable {
         }
         let listing: String
         do {
-            listing = try runner.run("/usr/bin/tar", ["-tvf", archive.path])
+            listing = try Archive(runner: runner).list(archive)
         } catch {
             state.candidates.append(failed(source, "couldn't open archive: \(Self.firstLine(of: error))"))
             return
@@ -382,7 +382,7 @@ public struct Importer: Sendable {
             out = state.session.dir.appending(path: UUID().uuidString)
             do {
                 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-                try runner.run("/usr/bin/tar", ["-xf", archive.path, "-C", out.path] + excluded.flatMap { ["--exclude", $0] })
+                try Archive(runner: runner).extract(archive, to: out, excluding: excluded)
             } catch {
                 state.candidates.append(failed(source, "couldn't open archive: \(Self.firstLine(of: error))"))
                 return
@@ -425,7 +425,9 @@ public struct Importer: Sendable {
             let original = (try? String(contentsOf: file, encoding: .utf8)) ?? (try? String(contentsOf: file, encoding: .isoLatin1)) ?? ""
             // Rewrite each FILE line in order with its new, always-quoted name, keeping the file type.
             var next = names.makeIterator()
-            let sheet = original.components(separatedBy: "\n").map { raw -> String in
+            // Split on the newline byte: to Swift, "\r\n" is one character, and a CRLF sheet wouldn't split at all.
+            let lines = original.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+            let sheet = lines.map { raw -> String in
                 let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard line.uppercased().hasPrefix("FILE "), let newName = next.next() else { return raw }
                 let type = line.split(separator: " ").last.map(String.init) ?? "BINARY"

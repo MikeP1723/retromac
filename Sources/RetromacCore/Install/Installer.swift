@@ -160,7 +160,7 @@ public struct Installer: Sendable {
             try await withTempDir { tmp in
                 let zip = try await fetch(asset.url, id: asset.id, sha256: asset.sha256, into: tmp)
                 let out = tmp.appending(path: "out")
-                try runner.run("/usr/bin/ditto", ["-x", "-k", zip.path, out.path])
+                try Archive(runner: runner).unzip(zip, to: out)
                 guard let file = Self.find(asset.fileName, under: out) else { throw InstallError.fileNotFoundInArchive(asset.fileName) }
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try fm.moveItem(at: file, to: target)
@@ -188,10 +188,10 @@ public struct Installer: Sendable {
                     // at the top level or one folder down; it's installed as appName whatever it's called inside.
                     let out = tmp.appending(path: "out")
                     if path.hasSuffix(".zip") {
-                        try runner.run("/usr/bin/ditto", ["-x", "-k", dmg.path, out.path])
+                        try Archive(runner: runner).unzip(dmg, to: out)
                     } else {
                         try fm.createDirectory(at: out, withIntermediateDirectories: true)
-                        try runner.run("/usr/bin/tar", ["-xJf", dmg.path, "-C", out.path])
+                        try Archive(runner: runner).extract(dmg, to: out)
                     }
                     let name = app.archiveAppName ?? app.appName
                     let source = [out.appending(path: name)]
@@ -202,7 +202,7 @@ public struct Installer: Sendable {
                     guard let found = source.first(where: { fm.fileExists(atPath: $0.path) }) ?? (apps.count == 1 ? apps[0] : nil) else {
                         throw InstallError.appNotFoundInImage(name)
                     }
-                    try runner.run("/usr/bin/ditto", [found.path, staging.appending(path: app.appName).path])
+                    try Archive(runner: runner).copy(found, to: staging.appending(path: app.appName))
                     return
                 }
                 let mount = tmp.appending(path: "mnt")
@@ -218,7 +218,7 @@ public struct Installer: Sendable {
                 }
                 let source = mount.appending(path: app.appName)
                 guard fm.fileExists(atPath: source.path) else { throw InstallError.appNotFoundInImage(app.appName) }
-                try runner.run("/usr/bin/ditto", [source.path, staging.appending(path: app.appName).path])
+                try Archive(runner: runner).copy(source, to: staging.appending(path: app.appName))
             }
             return staging.appending(path: app.appName)
         } catch {
@@ -234,7 +234,7 @@ public struct Installer: Sendable {
         try FileManager.default.createDirectory(at: extracted, withIntermediateDirectories: true)
         let archive = try await fetch(core.url, id: core.id, sha256: core.sha256, into: work)
         let sha = try SHA256File.hex(of: archive)
-        try runner.run("/usr/bin/tar", ["-xf", archive.path, "-C", extracted.path])
+        try Archive(runner: runner).extract(archive, to: extracted)
         guard let found = Self.find(core.file, under: extracted) else {
             throw InstallError.fileNotFoundInArchive(core.file)
         }
@@ -268,7 +268,7 @@ public struct Installer: Sendable {
         let zip = paths.applications.appending(path: "RetroArch.app/Contents/Resources/assets.zip")
         guard fm.fileExists(atPath: zip.path), !fm.fileExists(atPath: paths.retroarchShadersSlang.path) else { return }
         try fm.createDirectory(at: paths.retroarchSupport, withIntermediateDirectories: true)
-        try runner.run("/usr/bin/ditto", ["-x", "-k", zip.path, paths.retroarchSupport.path])
+        try Archive(runner: runner).unzip(zip, to: paths.retroarchSupport)
     }
 
     /// Leftovers from a run that was killed mid-copy.

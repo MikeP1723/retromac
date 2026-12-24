@@ -14,10 +14,13 @@ public enum XemuLauncher {
         cache=\(quoted(cache.path))
         dest="$cache/$(basename "$src")"
         # Size, modified time and path: a changed or different game is copied again.
-        want="$(stat -f '%z %m' "$src") $src" || exit 1
+        # BSD stat (macOS) and GNU stat (Linux) take different flags.
+        if stat -f %z "$src" >/dev/null 2>&1; then size_of() { stat -f %z "$1"; }; stamp_of() { stat -f '%z %m' "$1"; }
+        else size_of() { stat -c %s "$1"; }; stamp_of() { stat -c '%s %Y' "$1"; }; fi
+        want="$(stamp_of "$src") $src" || exit 1
         if [ ! -f "$dest" ] || [ "$(cat "$cache/.source" 2>/dev/null)" != "$want" ]; then
             rm -rf "$cache" && mkdir -p "$cache" || exit 1
-            need=$(stat -f %z "$src")
+            need=$(size_of "$src")
             free=$(( $(df -k "$cache" | awk 'NR==2 {print $4}') * 1024 ))
             if [ "$free" -lt "$need" ]; then
                 gb=$(( need / 1000000000 + 1 ))

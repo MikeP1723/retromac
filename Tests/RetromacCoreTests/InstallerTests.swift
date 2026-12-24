@@ -32,7 +32,7 @@ func makeCoreZip(in dir: URL, name: String = "fake_libretro.dylib", bytes: Strin
     let staging = dir.appending(path: "staging-\(UUID().uuidString)")
     try write(bytes, to: staging.appending(path: name))
     let zip = dir.appending(path: "core-\(UUID().uuidString).zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", staging.path, name])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", staging.path, name])
     return zip
 }
 
@@ -112,7 +112,7 @@ func manifest(apps: [AppEntry] = [], cores: [CoreEntry] = []) -> Manifest {
         try await installer(manifest(cores: [entry]), paths).install(systems: [.nes])
     }
 }
-@Test func installsAppFromDmg() async throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func installsAppFromDmg() async throws {
     let dir = try makeTempDir(), apps = dir.appending(path: "Apps")
     let paths = Paths(home: dir.appending(path: "home"), applications: apps)
     try FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)
@@ -124,7 +124,7 @@ func manifest(apps: [AppEntry] = [], cores: [CoreEntry] = []) -> Manifest {
     #expect(try runner.allDetached())
     #expect(try InstallState.load(from: paths.state).apps["fake"] == .init(version: "1.0", sha256: entry.sha256, managed: true))
 }
-@Test func existingAppIsNeverReplaced() async throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func existingAppIsNeverReplaced() async throws {
     let dir = try makeTempDir(), apps = dir.appending(path: "Apps")
     let paths = Paths(home: dir.appending(path: "home"), applications: apps)
     try writePlist(version: "0.9", to: apps.appending(path: "Fake.app"))
@@ -143,7 +143,7 @@ func manifest(apps: [AppEntry] = [], cores: [CoreEntry] = []) -> Manifest {
     let report = try await installer(manifest(cores: [nes, snes]), paths).install(systems: [.nes])
     #expect(report.installed == ["mesen"])
 }
-@Test func stateSavedPerComponentSoLaterFailureKeepsManagedApp() async throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func stateSavedPerComponentSoLaterFailureKeepsManagedApp() async throws {
     let dir = try makeTempDir(), apps = dir.appending(path: "Apps")
     let paths = Paths(home: dir.appending(path: "home"), applications: apps)
     let app = try appEntry(makeAppDmg(in: dir))
@@ -177,7 +177,7 @@ func manifest(apps: [AppEntry] = [], cores: [CoreEntry] = []) -> Manifest {
     try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
     try FileManager.default.createSymbolicLink(atPath: staging.appending(path: "fake_libretro.dylib").path, withDestinationPath: "/etc/hosts")
     let zip = dir.appending(path: "link.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", staging.path, "fake_libretro.dylib"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", staging.path, "fake_libretro.dylib"])
     await #expect(throws: InstallError.fileNotFoundInArchive("fake_libretro.dylib")) {
         try await installer(manifest(cores: [try coreEntry(zip)]), paths).install(systems: [.nes])
     }
@@ -210,7 +210,7 @@ struct DittoDiesRunner: CommandRunner {
         return try ProcessRunner().run(executable, args, input: input)
     }
 }
-@Test func interruptedAppCopyLeavesNoPartialApp() async throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func interruptedAppCopyLeavesNoPartialApp() async throws {
     let dir = try makeTempDir(), apps = dir.appending(path: "Apps")
     let paths = Paths(home: dir.appending(path: "home"), applications: apps)
     let entry = try appEntry(makeAppDmg(in: dir))
@@ -241,7 +241,7 @@ final class MountRecorder: CommandRunner, @unchecked Sendable {
         return try ProcessRunner().run(executable, args, input: input)
     }
 }
-@Test func busyImageIsStillDetached() async throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func busyImageIsStillDetached() async throws {
     let dir = try makeTempDir(), apps = dir.appending(path: "Apps")
     let paths = Paths(home: dir.appending(path: "home"), applications: apps)
     try FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)
@@ -259,7 +259,7 @@ final class MountRecorder: CommandRunner, @unchecked Sendable {
     try write("mfi", to: staging.appending(path: "autoconfig/mfi/MFi_Controller.cfg"))
     let resources = apps.appending(path: "RetroArch.app/Contents/Resources")
     try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", resources.appending(path: "assets.zip").path, "-C", staging.path, "shaders", "autoconfig"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", resources.appending(path: "assets.zip").path, "-C", staging.path, "shaders", "autoconfig"])
     _ = try await installer(manifest(), paths).install(systems: [])
     #expect(try read(paths.retroarchShadersSlang.appending(path: "crt/crt-easymode.slangp")) == "preset")
     #expect(try read(paths.retroarchSupport.appending(path: "autoconfig/mfi/MFi_Controller.cfg")) == "mfi")
@@ -336,7 +336,7 @@ func makeAppZip(in dir: URL, appName: String = "Fake.app", version: String = "1.
     try write("license", to: src.appending(path: "LICENSE.txt"))
     let zip = dir.appending(path: "app-\(UUID().uuidString).zip")
     // Like xemu's release zip: the app and a LICENSE.txt at the top level.
-    try ProcessRunner().run("/usr/bin/ditto", ["-c", "-k", src.path, zip.path])
+    try makeZip(of: src, at: zip)
     return zip
 }
 
@@ -344,7 +344,7 @@ private func assetZip(in dir: URL, fileName: String = "xbox_hdd.qcow2", bytes: S
     let staging = dir.appending(path: "asset-\(UUID().uuidString)")
     try write(bytes, to: staging.appending(path: fileName))
     let zip = dir.appending(path: "asset-\(UUID().uuidString).zip")
-    try ProcessRunner().run("/usr/bin/ditto", ["-c", "-k", staging.appending(path: fileName).path, zip.path])
+    try makeZip(of: staging.appending(path: fileName), at: zip)
     return zip
 }
 
@@ -405,7 +405,7 @@ func makeAppTarXz(in dir: URL, archiveName: String = "Fake-v1.app", version: Str
     let src = dir.appending(path: "tarsrc-\(UUID().uuidString)")
     try writePlist(version: version, to: src.appending(path: archiveName))
     let archive = dir.appending(path: "app-\(UUID().uuidString).tar.xz")
-    try ProcessRunner().run("/usr/bin/tar", ["-cJf", archive.path, "-C", src.path, archiveName])
+    try ProcessRunner().run(Archive.tar!, ["-cJf", archive.path, "-C", src.path, archiveName])
     return archive
 }
 
@@ -448,4 +448,21 @@ private func rosettaEntry(_ local: URL) throws -> AppEntry {
                                      rosettaInstalled: { true }).install(systems: [.ps2])
     #expect(report.installed == ["fake"])
     #expect(Installer.bundleVersion(of: apps.appending(path: "Fake.app")) == "2.0")
+}
+
+/// Zips a file, or a folder's contents: ditto on the Mac (as retromac's own archives are made), bsdtar elsewhere.
+func makeZip(of source: URL, at zip: URL) throws {
+    #if os(macOS)
+    try ProcessRunner().run("/usr/bin/ditto", ["-c", "-k", source.path, zip.path])
+    #else
+    var isDirectory: ObjCBool = false
+    _ = FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory)
+    let tar = try #require(Archive.tar)
+    if isDirectory.boolValue {
+        let names = try FileManager.default.contentsOfDirectory(atPath: source.path)
+        try ProcessRunner().run(tar, ["-a", "-cf", zip.path, "-C", source.path] + names)
+    } else {
+        try ProcessRunner().run(tar, ["-a", "-cf", zip.path, "-C", source.deletingLastPathComponent().path, source.lastPathComponent])
+    }
+    #endif
 }
