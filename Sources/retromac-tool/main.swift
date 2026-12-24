@@ -86,6 +86,11 @@ func checkUpstream(_ args: [String]) async throws {
     let file = URL(filePath: option("--manifest", in: args) ?? defaultManifestPath)
     var manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: file))
     let downloader = URLSessionDownloader()
+    // GitHub's API allows 60 anonymous requests an hour per IP, and Actions runners share IPs.
+    // The token goes to api.github.com only, never to the hosts the assets come from.
+    let github = ProcessInfo.processInfo.environment["GITHUB_TOKEN"].map {
+        URLSessionDownloader(headers: ["Authorization": "Bearer \($0)"])
+    }
     let tmp = FileManager.default.temporaryDirectory.appending(path: "retromac-upstream-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: tmp) }
@@ -96,7 +101,9 @@ func checkUpstream(_ args: [String]) async throws {
         guard let upstream = app.upstream else { continue }
         do {
             let body = tmp.appending(path: "\(app.id).body")
-            try await downloader.download(UpstreamResolver.endpoint(upstream), to: body)
+            let endpoint = UpstreamResolver.endpoint(upstream)
+            let api: any Downloader = (endpoint.host == "api.github.com" ? github : nil) ?? downloader
+            try await api.download(endpoint, to: body)
             guard let candidate = UpstreamResolver.resolve(upstream, body: try Data(contentsOf: body)) else {
                 print("FAIL \(app.id) no matching release asset"); failed = true; continue
             }
