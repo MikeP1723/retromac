@@ -27,11 +27,14 @@ let package = Package(
     products: [
         .library(name: "RetromacCore", targets: ["RetromacCore"]),
         .executable(name: "retromac-tool", targets: ["retromac-tool"]),
+        .executable(name: "retropc-core", targets: ["retropc-core"]),
     ] + macProducts,
     targets: [
         .target(name: "RetromacCore", resources: [.process("Resources")],
                 linkerSettings: coreLinkerSettings),
         .executableTarget(name: "retromac-tool", dependencies: ["RetromacCore"]),
+        // RetroPC's window (pc/) runs this and talks to it over stdin and stdout.
+        .executableTarget(name: "retropc-core", dependencies: ["RetromacCore"]),
         .testTarget(name: "RetromacCoreTests", dependencies: ["RetromacCore"]),
     ] + macTargets
 )
