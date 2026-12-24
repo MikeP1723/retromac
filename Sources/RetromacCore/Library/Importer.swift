@@ -425,14 +425,28 @@ public struct Importer: Sendable {
             let original = (try? String(contentsOf: file, encoding: .utf8)) ?? (try? String(contentsOf: file, encoding: .isoLatin1)) ?? ""
             // Rewrite each FILE line in order with its new, always-quoted name, keeping the file type.
             var next = names.makeIterator()
-            // Split on the newline byte: to Swift, "\r\n" is one character, and a CRLF sheet wouldn't split at all.
-            let lines = original.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+            // Lines are split exactly as DiscSniffer.cueFiles splits them (any newline character, CRLF being
+            // one), each kept with its own ending. Every FILE line must be one cueFiles checked: a sheet where
+            // the two disagree would carry an unchecked path into the library.
+            var lines: [(text: String, ending: String)] = [("", "")]
+            for character in original {
+                if character.isNewline {
+                    lines[lines.count - 1].ending = String(character)
+                    lines.append(("", ""))
+                } else {
+                    lines[lines.count - 1].text.append(character)
+                }
+            }
+            guard lines.filter({ DiscSniffer.isFileLine($0.text) }).count == tracks.count else {
+                state.candidates.append(failed(source, "the .cue has a FILE entry with no track"))
+                return
+            }
             let sheet = lines.map { raw -> String in
-                let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard line.uppercased().hasPrefix("FILE "), let newName = next.next() else { return raw }
-                let type = line.split(separator: " ").last.map(String.init) ?? "BINARY"
-                return "FILE \"\(newName)\" \(type)" + (raw.hasSuffix("\r") ? "\r" : "")
-            }.joined(separator: "\n")
+                let line = raw.text.trimmingCharacters(in: .whitespaces)
+                guard DiscSniffer.isFileLine(raw.text), let newName = next.next() else { return raw.text + raw.ending }
+                let type = line.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? "BINARY"
+                return "FILE \"\(newName)\" \(type)" + raw.ending
+            }.joined()
             let staged = state.session.dir.appending(path: "\(UUID().uuidString).cue")
             guard (try? sheet.write(to: staged, atomically: true, encoding: .utf8)) != nil else {
                 state.candidates.append(failed(source, "couldn't stage the file"))

@@ -362,3 +362,31 @@ extension ImportRig {
     let unpacked = Importer(libraryRoot: rig.library, dats: DatStore(paths: rig.paths), runner: ProcessRunner()).walk(session.dir).map(\.1)
     #expect(!unpacked.contains { $0.contains("Game [ABCD01]/") })
 }
+@Test func cueFileEntryWithoutATrackIsRefused() throws {
+    // A FILE line the sniffer never checked (no TRACK follows it) must not be copied into the library as written.
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "odd")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    try write("FILE track01.bin BINARY\n  TRACK 01 MODE2/2352\nFILE \"../../outside.bin\" BINARY\n", to: dir.appending(path: "Game (U).cue"))
+    let (_, candidates) = try rig.importer.analyze([dir])
+    #expect(candidates.map(\.status) == [.failed("the .cue has a FILE entry with no track")])
+}
+@Test func cueWithOldMacLineEndingsKeepsEveryLine() throws {
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "cr")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    try write("audio", to: dir.appending(path: "track02.bin"))
+    try write("FILE track01.bin BINARY\r  TRACK 01 MODE2/2352\rFILE track02.bin BINARY\r  TRACK 02 AUDIO\r", to: dir.appending(path: "Game (U).cue"))
+    let (session, candidates) = try rig.importer.analyze([dir])
+    _ = try rig.importer.commit(session, candidates)
+    let cue = try read(rig.library.appending(path: "psx/Game (USA).cue"))
+    #expect(cue == "FILE \"Game (USA) (Track 1).bin\" BINARY\r  TRACK 01 MODE2/2352\rFILE \"Game (USA) (Track 2).bin\" BINARY\r  TRACK 02 AUDIO\r")
+}
+@Test func cueFileLineWithATabIsStillChecked() throws {
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "tab")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    try write("FILE track01.bin BINARY\n  TRACK 01 MODE2/2352\nFILE\t\"../../outside.bin\"\tBINARY\n", to: dir.appending(path: "Game (U).cue"))
+    let (_, candidates) = try rig.importer.analyze([dir])
+    #expect(candidates.map(\.status) == [.failed("the .cue has a FILE entry with no track")])
+}

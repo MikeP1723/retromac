@@ -65,7 +65,7 @@ public enum DiscSniffer {
         var pending: String?
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.uppercased().hasPrefix("FILE ") {
+            if isFileLine(line) {
                 pending = fileName(inFileLine: line)
             } else if line.uppercased().hasPrefix("TRACK "), let name = pending {
                 // Cue sheets made on Windows often differ from the real file name only in case.
@@ -77,10 +77,16 @@ public enum DiscSniffer {
         return files
     }
 
+    /// A cue sheet line that names a file: FILE, in any case, then any whitespace. The importer's rewriter
+    /// uses this same test, so the two can't disagree about which lines carry a path.
+    static func isFileLine(_ line: String) -> Bool {
+        line.split(whereSeparator: \.isWhitespace).first?.uppercased() == "FILE"
+    }
+
     /// `FILE "name with spaces.bin" BINARY` or the unquoted `FILE name.bin BINARY`.
     static func fileName(inFileLine line: String) -> String? {
         if let match = line.firstMatch(of: /"([^"]+)"/) { return String(match.1) }
-        let words = line.split(separator: " ", omittingEmptySubsequences: true)
+        let words = line.split(omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
         guard words.count >= 3 else { return nil }
         return words.dropFirst().dropLast().joined(separator: " ")
     }
