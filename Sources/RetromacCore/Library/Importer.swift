@@ -426,9 +426,9 @@ public struct Importer: Sendable {
             var lines: [(text: String, ending: String)] = [("", "")]
             for character in original {
                 if character.isNewline {
-                    // Only LF, CR and CRLF are written back. Any other line break (VT, FF, NEL, U+2028…) becomes
-                    // LF: a reader that doesn't break lines there would otherwise see several joined into one.
-                    lines[lines.count - 1].ending = ["\n", "\r", "\r\n"].contains(character) ? String(character) : "\n"
+                    // Only LF and CRLF are written back. Any other line break (a bare CR, VT, FF, NEL, U+2028…)
+                    // becomes LF: a reader that doesn't break lines there would otherwise see several joined into one.
+                    lines[lines.count - 1].ending = character == "\r\n" ? "\r\n" : "\n"
                     lines.append(("", ""))
                 } else {
                     lines[lines.count - 1].text.append(character)

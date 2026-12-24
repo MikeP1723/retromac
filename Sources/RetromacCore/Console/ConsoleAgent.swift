@@ -9,6 +9,15 @@ public enum ConsoleAgentError: Error, Equatable {
     case notInApplications
 }
 
+/// The numeric user ID launchd addresses the session by; Windows has none (and no launchd).
+public func currentUserID() -> UInt32 {
+    #if os(Windows)
+    0
+    #else
+    getuid()
+    #endif
+}
+
 /// The per-user LaunchAgent that runs `retromac-console` at login while console mode is on.
 public struct ConsoleAgent {
     public static let label = "petersoft.retromac.console"
@@ -17,9 +26,9 @@ public struct ConsoleAgent {
     let paths: Paths
     let appBundle: URL
     let runner: any CommandRunner
-    let uid: uid_t
+    let uid: UInt32
 
-    public init(paths: Paths, appBundle: URL, runner: any CommandRunner, uid: uid_t = getuid()) {
+    public init(paths: Paths, appBundle: URL, runner: any CommandRunner, uid: UInt32 = currentUserID()) {
         self.paths = paths
         self.appBundle = appBundle
         self.runner = runner
