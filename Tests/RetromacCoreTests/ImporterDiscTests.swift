@@ -404,3 +404,13 @@ extension ImportRig {
     // Whether the byte-order mark survives reading the file differs by platform; either way is fine.
     #expect(cue.replacingOccurrences(of: "\u{FEFF}", with: "") == "REM made by hand\nFILE \"Game (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n")
 }
+@Test func overlongOrControlCharacterCueLinesAreLeftOut() throws {
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "long")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    let long = "REM " + String(repeating: "x", count: 300) + " FILE \"../../outside.bin\" BINARY"
+    try write("\(long)\nREM bell\u{07} FILE ../../x BINARY\nREM fine\nFILE track01.bin BINARY\n  TRACK 01 MODE2/2352\n", to: dir.appending(path: "Game (U).cue"))
+    let (session, candidates) = try rig.importer.analyze([dir])
+    _ = try rig.importer.commit(session, candidates)
+    #expect(try read(rig.library.appending(path: "psx/Game (USA).cue")) == "REM fine\nFILE \"Game (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\n")
+}

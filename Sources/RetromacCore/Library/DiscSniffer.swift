@@ -88,6 +88,14 @@ public enum DiscSniffer {
 
     static func isFileLine(_ line: String) -> Bool { cueKeyword(line) == "FILE" }
 
+    /// Short enough for any reader's line buffer, and nothing in it but printable text and tabs.
+    static func isPlainCueLine(_ line: String) -> Bool {
+        line.utf8.count <= 200 && line.unicodeScalars.allSatisfy { scalar in
+            scalar == "\t" || scalar == "\u{FEFF}" || !(scalar.properties.generalCategory == .control || scalar.properties.generalCategory == .format
+                || scalar.properties.generalCategory == .lineSeparator || scalar.properties.generalCategory == .paragraphSeparator)
+        }
+    }
+
     /// Commands the rewritten sheet keeps as written. None of them names a file: FILE is rewritten with a
     /// checked name, and CDTEXTFILE (a path no emulator here needs) and anything unrecognised are dropped.
     static let cuePassThrough: Set<String> = [

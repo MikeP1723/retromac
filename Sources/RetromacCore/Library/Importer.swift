@@ -439,7 +439,11 @@ public struct Importer: Sendable {
             // The sheet is rebuilt from known commands only; a line that is neither blank nor one of them is left out.
             let sheet = lines.compactMap { raw -> String? in
                 guard let keyword = DiscSniffer.cueKeyword(raw.text) else { return raw.text + raw.ending }
-                if DiscSniffer.cuePassThrough.contains(keyword) { return raw.text + raw.ending }
+                if DiscSniffer.cuePassThrough.contains(keyword) {
+                    // Kept as written only when short and free of control characters: a reader with a fixed
+                    // line buffer would split a long line, and its tail could then read as a FILE command.
+                    return DiscSniffer.isPlainCueLine(raw.text) ? raw.text + raw.ending : nil
+                }
                 guard keyword == "FILE", let newName = next.next() else { return nil }
                 let type = raw.text.split(whereSeparator: \.isWhitespace).last.map { $0.filter { $0.isLetter || $0.isNumber } } ?? "BINARY"
                 return "FILE \"\(newName)\" \(type.isEmpty ? "BINARY" : type)" + raw.ending
