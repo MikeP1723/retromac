@@ -7,3 +7,28 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift test
       - run: scripts/check-deps.sh
+  # RetroPC: the core and its tests on Linux.
+  linux:
+    runs-on: ubuntu-latest
+    container: swift:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Archive tools a desktop Linux has
+        run: apt-get update && apt-get install -y --no-install-recommends libarchive-tools unzip xz-utils 7zip
+      - name: Test as a regular user
+        # Not root: several tests check that unwritable places are refused.
+        run: |
+          useradd --create-home ci
+          chown -R ci .
+          su ci -c 'swift test'
+  # RetroPC: the core builds on Windows. Tests follow once the build is clean.
+  windows:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - run: swift build --product retromac-tool
