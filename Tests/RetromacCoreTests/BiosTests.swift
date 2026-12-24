@@ -1,9 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if canImport(CryptoKit)
-import CryptoKit
-#else
-import Crypto
-#endif
 import Foundation
 import Testing
 @testable import RetromacCore
@@ -14,7 +9,7 @@ private func fakeBios(seed: UInt8) -> Data {
 }
 
 private func md5(_ data: Data) -> String {
-    Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    Hash.md5Hex(data)
 }
 
 private let saturnUS = BiosFile(system: .saturn, fileName: "mpr-17933.bin", region: "USA/Europe", md5: md5(fakeBios(seed: 1)))

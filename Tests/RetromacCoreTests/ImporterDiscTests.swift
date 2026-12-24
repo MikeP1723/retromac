@@ -390,3 +390,17 @@ extension ImportRig {
     let (_, candidates) = try rig.importer.analyze([dir])
     #expect(candidates.map(\.status) == [.failed("the .cue has a FILE entry with no track")])
 }
+@Test func cueLinesThatAreNotKnownCommandsAreLeftOut() throws {
+    // A quoted keyword, CDTEXTFILE and anything else unrecognised never reach the library's copy of the sheet.
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "odd2")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    try write("\u{FEFF}REM made by hand\nCDTEXTFILE \"../../secret.cdt\"\n\"FILE\" \"../../outside.bin\" BINARY\nFILE track01.bin BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nBOGUS ../../x\n",
+              to: dir.appending(path: "Game (U).cue"))
+    let (session, candidates) = try rig.importer.analyze([dir])
+    #expect(candidates.map(\.status) == [.unverified(.psx)])
+    _ = try rig.importer.commit(session, candidates)
+    let cue = try read(rig.library.appending(path: "psx/Game (USA).cue"))
+    // Whether the byte-order mark survives reading the file differs by platform; either way is fine.
+    #expect(cue.replacingOccurrences(of: "\u{FEFF}", with: "") == "REM made by hand\nFILE \"Game (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n")
+}

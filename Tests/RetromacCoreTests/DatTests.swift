@@ -1,9 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if canImport(CryptoKit)
-import CryptoKit
-#else
-import Crypto
-#endif
 import Foundation
 import Testing
 @testable import RetromacCore
@@ -24,7 +19,7 @@ func datXML(header: String, version: String = "20261001-000000", games: [(name: 
 }
 
 func sha1hex(_ data: some DataProtocol) -> String {
-    Insecure.SHA1.hash(data: Data(data)).map { String(format: "%02x", $0) }.joined()
+    Hash.sha1Hex(Data(data))
 }
 
 @Test func parsesNoIntroNES() throws {

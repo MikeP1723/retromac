@@ -1,9 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#if canImport(CryptoKit)
-import CryptoKit
-#else
-import Crypto
-#endif
 import Foundation
 
 public enum ImportStatus: Equatable, Hashable, Sendable {
@@ -441,11 +436,13 @@ public struct Importer: Sendable {
                 state.candidates.append(failed(source, "the .cue has a FILE entry with no track"))
                 return
             }
-            let sheet = lines.map { raw -> String in
-                let line = raw.text.trimmingCharacters(in: .whitespaces)
-                guard DiscSniffer.isFileLine(raw.text), let newName = next.next() else { return raw.text + raw.ending }
-                let type = line.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? "BINARY"
-                return "FILE \"\(newName)\" \(type)" + raw.ending
+            // The sheet is rebuilt from known commands only; a line that is neither blank nor one of them is left out.
+            let sheet = lines.compactMap { raw -> String? in
+                guard let keyword = DiscSniffer.cueKeyword(raw.text) else { return raw.text + raw.ending }
+                if DiscSniffer.cuePassThrough.contains(keyword) { return raw.text + raw.ending }
+                guard keyword == "FILE", let newName = next.next() else { return nil }
+                let type = raw.text.split(whereSeparator: \.isWhitespace).last.map { $0.filter { $0.isLetter || $0.isNumber } } ?? "BINARY"
+                return "FILE \"\(newName)\" \(type.isEmpty ? "BINARY" : type)" + raw.ending
             }.joined()
             let staged = state.session.dir.appending(path: "\(UUID().uuidString).cue")
             guard (try? sheet.write(to: staged, atomically: true, encoding: .utf8)) != nil else {
@@ -752,6 +749,6 @@ public struct Importer: Sendable {
     }
 
     static func sha1(_ data: Data) -> String {
-        Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        Hash.sha1Hex(data)
     }
 }
