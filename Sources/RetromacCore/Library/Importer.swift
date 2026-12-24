@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#if canImport(CryptoKit)
 import CryptoKit
+#else
+import Crypto
+#endif
 import Foundation
 
 public enum ImportStatus: Equatable, Hashable, Sendable {
@@ -125,7 +129,11 @@ public struct Importer: Sendable {
     }
 
     public static let availableCapacity: @Sendable (URL) -> Int64? = { url in
+        #if canImport(Darwin)
         (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+        #else
+        ((try? FileManager.default.attributesOfFileSystem(forPath: url.path))?[.systemFreeSize] as? NSNumber)?.int64Value
+        #endif
     }
 
     public var unidentifiedDir: URL { libraryRoot.appending(path: "_Unidentified") }

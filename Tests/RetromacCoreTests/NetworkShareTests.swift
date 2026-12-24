@@ -2,7 +2,9 @@
 import Foundation
 import Testing
 @testable import RetromacCore
+#if canImport(NetFS)
 import NetFS
+#endif
 
 final class FakeMounter: ShareMounter, @unchecked Sendable {
     private let lock = NSLock()
@@ -68,6 +70,7 @@ private func library(_ text: String) -> NetworkLibrary {
     }
 }
 
+#if canImport(NetFS)
 @Test func onlyTheAppMayShowTheServerLogin() {
     // The console agent mounts with no UI: its play notification is unauthenticated, so any local process
     // could otherwise pop a server login prompt (over ES-DE at login). retromac.app's Reconnect shows it.
@@ -83,3 +86,4 @@ private func library(_ text: String) -> NetworkLibrary {
     let (named, namedOptions) = NetFSMounter.request(for: URL(string: "smb://mike@nas/roms")!, allowUI: true)
     #expect(named.absoluteString == "smb://mike@nas/roms" && namedOptions[kNetFSUseGuestKey as String] == nil)
 }
+#endif

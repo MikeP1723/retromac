@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public enum UpdateError: Error, Equatable {
     /// retromac's own entry in the release manifest failed ManifestPolicy; nothing from it is offered.

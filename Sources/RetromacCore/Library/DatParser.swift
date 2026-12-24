@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
 
 public struct DatEntry: Codable, Equatable, Sendable {
     /// The No-Intro game name, e.g. "Super Mario Bros. 3 (USA) (Rev 1)".

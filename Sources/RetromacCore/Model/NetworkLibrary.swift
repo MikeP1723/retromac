@@ -80,8 +80,12 @@ public struct NetworkLibrary: Codable, Equatable, Sendable {
     /// `address(for:volume:remount:)` for a real folder, from its volume's resource values; nil when it isn't on
     /// a network share.
     public static func address(forMountedFolder folder: URL) -> URL? {
+        #if canImport(Darwin)
         guard let values = try? folder.resourceValues(forKeys: [.volumeURLKey, .volumeURLForRemountingKey]),
               let volume = values.volume, let remount = values.volumeURLForRemounting else { return nil }
         return address(for: folder, volume: volume, remount: remount)
+        #else
+        return nil
+        #endif
     }
 }

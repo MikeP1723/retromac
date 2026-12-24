@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
 
 /// ES-DE custom_systems/es_systems.xml: overrides the bundled entries so each system
 /// launches the retromac-chosen core.

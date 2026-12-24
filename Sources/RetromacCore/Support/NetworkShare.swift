@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+#if canImport(NetFS)
 import NetFS
+#endif
 
 public enum NetworkShareError: Error, Equatable {
     /// The user closed macOS's login prompt.
@@ -17,6 +19,7 @@ public protocol ShareMounter: Sendable {
     func mounted() -> [(remount: URL, mountPoint: URL)]
 }
 
+#if canImport(NetFS)
 /// Mounts through NetFS with macOS's own login UI allowed: macOS asks for the password and can keep it in
 /// the Keychain, so retromac never handles it.
 public struct NetFSMounter: ShareMounter {
@@ -72,10 +75,22 @@ public struct NetFSMounter: ShareMounter {
     }
 }
 
+public typealias PlatformMounter = NetFSMounter
+#else
+/// Placeholder until Linux and Windows get their own mounters.
+public struct UnsupportedMounter: ShareMounter {
+    public init(allowUI: Bool = true) {}
+    public func mount(_ share: URL) throws -> URL { throw NetworkShareError.unreachable("network libraries aren't supported here yet") }
+    public func mounted() -> [(remount: URL, mountPoint: URL)] { [] }
+}
+
+public typealias PlatformMounter = UnsupportedMounter
+#endif
+
 public struct NetworkShare: Sendable {
     let mounter: any ShareMounter
 
-    public init(mounter: any ShareMounter = NetFSMounter()) { self.mounter = mounter }
+    public init(mounter: any ShareMounter = PlatformMounter()) { self.mounter = mounter }
 
     /// The library's folder: from the share's existing mount (whatever /Volumes name it got, whoever
     /// mounted it), or a new one.

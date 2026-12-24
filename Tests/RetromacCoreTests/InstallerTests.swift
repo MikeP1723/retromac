@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
 @testable import RetromacCore
 
@@ -48,10 +51,10 @@ func makeAppDmg(in dir: URL, appName: String = "Fake.app", version: String = "1.
 }
 
 func writePlist(version: String, to app: URL) throws {
-    let plist: NSDictionary = ["CFBundleShortVersionString": version, "CFBundleIdentifier": "test.fake"]
+    let plist = ["CFBundleShortVersionString": version, "CFBundleIdentifier": "test.fake"]
     let url = app.appending(path: "Contents/Info.plist")
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try plist.write(to: url)
+    try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: url)
 }
 
 let host = FixtureDownloader()

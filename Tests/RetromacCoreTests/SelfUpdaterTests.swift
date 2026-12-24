@@ -7,9 +7,10 @@ import Testing
 func selfRelease(bundleID: String = "petersoft.retromac", version: String = "0.2.0") throws -> (SelfEntry, URL) {
     let dir = try makeTempDir()
     let app = dir.appending(path: "src/retromac.app")
-    let plist: NSDictionary = ["CFBundleIdentifier": bundleID, "CFBundleShortVersionString": version]
+    let plist = ["CFBundleIdentifier": bundleID, "CFBundleShortVersionString": version]
     try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
-    try plist.write(to: app.appending(path: "Contents/Info.plist"))
+    try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        .write(to: app.appending(path: "Contents/Info.plist"))
     let zip = dir.appending(path: "retromac.zip")
     try ProcessRunner().run("/usr/bin/ditto", ["-c", "-k", "--keepParent", app.path, zip.path])
     let entry = SelfEntry(version: version, url: host.serve(zip, host: "github.com"), sha256: try SHA256File.hex(of: zip))

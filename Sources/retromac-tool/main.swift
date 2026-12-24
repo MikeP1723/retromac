@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#if canImport(AppKit)
 import AppKit
+#endif
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import RetromacCore
 
 let usage = """
@@ -182,7 +187,11 @@ func verifyManifest() async throws {
 }
 
 func isRunning(_ appName: String) -> Bool {
+    #if canImport(AppKit)
     NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.lastPathComponent == appName }
+    #else
+    false
+    #endif
 }
 
 /// Saves the games folder retromac just added to Ryubing, so a moved library replaces it.
@@ -227,11 +236,16 @@ do {
         }
     case "play":
         let p = paths(args)
+        #if canImport(AppKit)
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.arguments = ESDELauncher.arguments(paths: p)
         let app: NSRunningApplication = try await NSWorkspace.shared.openApplication(
             at: p.applications.appending(path: "ES-DE.app"), configuration: configuration)
         print("ES-DE started (pid \(app.processIdentifier))")
+        #else
+        _ = p
+        print("play isn't available on this platform yet"); exit(1)
+        #endif
     case "update-dats":
         var failed = false
         for (system, result) in await DatUpdater.update(store: DatStore(paths: paths(args)), downloader: URLSessionDownloader(),
