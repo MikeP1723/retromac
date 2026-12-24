@@ -60,7 +60,24 @@ Windows can't be built on Mike's Mac. It's compiled and tested only in GitHub Ac
 6. Packaging and release: AppImage, Windows installer, per-platform manifests in the release workflow, self-update.
 7. Console Mode and network library on PC.
 
+## Status (update as phases land)
+
+- **2026-12-24, branch `pc-core`:** phases 1–3 done for the core.
+  - Mac 506 tests, Linux 492 tests green; Windows builds in CI (its tests don't run yet).
+  - `scripts/linux-test.sh` runs the Linux suite in Docker.
+  - A real headless install works in the Linux container: `retromac-tool install --systems nes,snes,xbox,ps2 --home DIR` then `apply --profile FILE`.
+  - Hashes for CryptoKit-less platforms are plain Swift (`Support/Hash.swift`): swift-crypto's BoringSSL didn't build with the Windows toolchain in CI.
+  - Bundled PC manifests are `linux-manifest.json` and `windows-manifest.json`. Never name a resource `<name>-linux.json`: Foundation's bundle lookup serves it in place of `<name>.json` on Linux.
+- **Next:** phase 4 (`retropc-core` sidecar), then the Tauri UI.
+
 ## Open items and risks
+
+- **Cores are not hash-pinned**, on PC as on the Mac (design spec, resolved decision 3: libretro publishes cores only at a mutable `latest/` URL, and re-hosting pinned copies would break the never-re-host rule). An automated security review flagged this on 2026-12-24; it stays Mike's call.
+- **Windows paths.** Settings are written with `URL.path`. Whether Foundation on Windows gives `C:\…`, `C:/…` or `/C:/…` there hasn't been checked, and each emulator has its own tolerance. Needs a Windows test pass before anything ships.
+- **Windows 10 and `.7z`.** Its `tar.exe` can't read LZMA 7z (Windows 11's can). RetroArch, Dolphin and PCSX2 ship as 7z, so Windows 10 needs the standalone 7-Zip extractor fetched first (github.com/ip7z/7zip releases, versioned). Not built yet.
+- **AppImages need FUSE.** Distros without libfuse2 (Ubuntu 22.04 and later by default) can't start a type-2 AppImage; launching with `APPIMAGE_EXTRACT_AND_RUN=1` works around it. To do when Play is wired up.
+- **RetroArch's data on update.** Shaders and controller profiles move into RetroPC's folder at first install and aren't refreshed when RetroArch updates.
+- **Controllers on PC.** RetroArch uses its own autoconfig, so the Mac's face-button policy and A/B swap aren't applied there. Dolphin's pad names are the Mac's SDL names, unverified elsewhere.
 
 - **Unverified on real hardware.** Nothing here has launched an emulator on Windows or x86 Linux. Config paths and launch commands per emulator are from documentation and memory until Mike runs them.
 - **Dolphin on Linux.** Official releases ship a Flatpak, not an AppImage (development builds do have AppImages). Options: install the Flatpak when `flatpak` exists, or pin a development AppImage. Undecided; GameCube and Wii are hidden on Linux until then.

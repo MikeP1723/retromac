@@ -127,7 +127,9 @@ public struct Manifest: Codable, Equatable, Sendable {
 
     /// The Mac's manifest by default; RetroPC's are separate files, so a shipped retromac never meets one.
     public static func bundled(platform: Platform = .macos) throws -> Manifest {
-        guard let url = Resources.url(platform == .macos ? "manifest" : "manifest-\(platform.rawValue)", ext: "json") else {
+        // Not "manifest-linux": Foundation's bundle lookup reads a "-linux" suffix as "the Linux variant of
+        // manifest.json" and would hand RetroPC's manifest to anything asking for the Mac's.
+        guard let url = Resources.url(platform == .macos ? "manifest" : "\(platform.rawValue)-manifest", ext: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
         return try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: url))
