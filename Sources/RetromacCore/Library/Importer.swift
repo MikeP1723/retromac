@@ -426,7 +426,9 @@ public struct Importer: Sendable {
             var lines: [(text: String, ending: String)] = [("", "")]
             for character in original {
                 if character.isNewline {
-                    lines[lines.count - 1].ending = String(character)
+                    // Only LF, CR and CRLF are written back. Any other line break (VT, FF, NEL, U+2028…) becomes
+                    // LF: a reader that doesn't break lines there would otherwise see several joined into one.
+                    lines[lines.count - 1].ending = ["\n", "\r", "\r\n"].contains(character) ? String(character) : "\n"
                     lines.append(("", ""))
                 } else {
                     lines[lines.count - 1].text.append(character)
@@ -438,7 +440,7 @@ public struct Importer: Sendable {
             }
             // The sheet is rebuilt from known commands only; a line that is neither blank nor one of them is left out.
             let sheet = lines.compactMap { raw -> String? in
-                guard let keyword = DiscSniffer.cueKeyword(raw.text) else { return raw.text + raw.ending }
+                guard let keyword = DiscSniffer.cueKeyword(raw.text) else { return raw.ending }
                 if DiscSniffer.cuePassThrough.contains(keyword) {
                     // Kept as written only when short and free of control characters: a reader with a fixed
                     // line buffer would split a long line, and its tail could then read as a FILE command.

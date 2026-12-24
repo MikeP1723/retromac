@@ -414,3 +414,17 @@ extension ImportRig {
     _ = try rig.importer.commit(session, candidates)
     #expect(try read(rig.library.appending(path: "psx/Game (USA).cue")) == "REM fine\nFILE \"Game (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\n")
 }
+@Test func unusualLineBreaksInACueBecomePlainNewlines() throws {
+    // VT, FF, NEL and U+2028 break lines for Swift but not for most readers; written back as they were,
+    // several short lines would reach such a reader as one long one.
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "breaks")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    let rem = "REM " + String(repeating: "y", count: 150)
+    try write("\(rem)\u{0B}\(rem)\u{0C}\(rem)\u{85}\(rem)\u{2028}FILE track01.bin BINARY\n  TRACK 01 MODE2/2352\n", to: dir.appending(path: "Game (U).cue"))
+    let (session, candidates) = try rig.importer.analyze([dir])
+    _ = try rig.importer.commit(session, candidates)
+    let cue = try read(rig.library.appending(path: "psx/Game (USA).cue"))
+    #expect(cue == "\(rem)\n\(rem)\n\(rem)\n\(rem)\nFILE \"Game (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\n")
+    #expect(cue.utf8.split(separator: UInt8(ascii: "\n")).allSatisfy { $0.count <= 200 })
+}

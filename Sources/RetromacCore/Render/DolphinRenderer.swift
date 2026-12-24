@@ -11,8 +11,8 @@ public enum DolphinRenderer {
                 "ISOPath0": p.libraryRoot.appending(path: SystemID.gc.rawValue).path,
                 "ISOPath1": p.libraryRoot.appending(path: SystemID.wii.rawValue).path,
             ],
-            // Not Vulkan: on macOS that's MoltenVK, whose output froze Beetle PSX HW in Phase 3b.
-            "Core": ["GFXBackend": "Metal"],
+            // Not Vulkan on macOS: there it's MoltenVK, whose output froze Beetle PSX HW in Phase 3b.
+            "Core": ["GFXBackend": paths.platform == .macos ? "Metal" : "Vulkan"],
             "Display": ["Fullscreen": "True"],
             "Interface": ["ConfirmStop": "False"],
             // No first-run analytics prompt in front of a controller-only user.

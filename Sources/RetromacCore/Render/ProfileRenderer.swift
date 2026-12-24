@@ -50,7 +50,6 @@ public enum ProfileRenderer {
             "video_aspect_ratio_auto": "true",
             "video_shader_enable": String(preset != nil),
             "auto_shaders_enable": "true",
-            "input_joypad_driver": "mfi",
             "input_autodetect_enable": "true",
             "system_directory": paths.retroarchSystem.path,
             // RetroArch binds its command port on every interface, so it stays off (and older installs that
@@ -70,7 +69,12 @@ public enum ProfileRenderer {
         keys["log_dir"] = support.appending(path: "logs").path
         keys["recording_output_directory"] = support.appending(path: "records").path
         keys["recording_config_directory"] = support.appending(path: "records_config").path
-        keys.merge(ControllerBinds.keys(for: p.controllers, policy: p.facePolicy, swap: p.swapsFaceButtons)) { $1 }
+        if paths.platform == .macos {
+            keys["input_joypad_driver"] = "mfi"
+            keys.merge(ControllerBinds.keys(for: p.controllers, policy: p.facePolicy, swap: p.swapsFaceButtons)) { $1 }
+        } else {
+            keys.merge(pcKeys(p, paths: paths)) { $1 }
+        }
         files.append(RenderedFile(url: paths.retroarchConfig, kind: .retroarchKeys(keys)))
 
         if let preset {
@@ -96,7 +100,7 @@ public enum ProfileRenderer {
         }
 
         // GLideN64, the N64 core's default renderer, draws only black on Apple Silicon; ParaLLEl-RDP (Vulkan) renders.
-        if p.systems.contains(.n64), let core = manifest.core(for: .n64) {
+        if paths.platform == .macos, p.systems.contains(.n64), let core = manifest.core(for: .n64) {
             files.append(RenderedFile(url: paths.coreOptions(libraryName: core.libraryName), kind: .retroarchKeys([
                 "mupen64plus-rdp-plugin": "parallel",
                 "mupen64plus-rsp-plugin": "parallel",
@@ -114,9 +118,11 @@ public enum ProfileRenderer {
         files.append(RenderedFile(url: paths.esdeRomDirectory, kind: .directory))
         files.append(RenderedFile(url: paths.esdeFindRules,
                                   kind: .whole(ESDESystems.findRules(paths: paths))))
+        // The copy-first Xbox launcher answers a macOS SMB limit (see XemuLauncher); RetroPC opens the game in place.
+        let copiesXboxDiscs = p.isLibraryReadOnly && paths.platform == .macos
         files.append(RenderedFile(url: paths.esdeCustomSystems, kind: .esdeSystems(ESDESystems.xml(for: esdeSystems(p, paths: paths, bios: bios), manifest: manifest,
-                                                                                                  library: p.libraryRoot, copiesXboxDiscs: p.isLibraryReadOnly))))
-        if p.isLibraryReadOnly, p.systems.contains(.xbox) {
+                                                                                                  library: p.libraryRoot, copiesXboxDiscs: copiesXboxDiscs, paths: paths))))
+        if copiesXboxDiscs, p.systems.contains(.xbox) {
             files.append(RenderedFile(url: paths.xemuLauncher,
                                       kind: .script(XemuLauncher.script(xemu: paths.xemuExecutable, cache: paths.xboxDiscCache))))
         }
@@ -132,6 +138,38 @@ public enum ProfileRenderer {
         return files.sorted { $0.url.path < $1.url.path }
     }
 
+    /// RetroPC's RetroArch is started with `--config` and keeps everything in RetroPC's own folder, so every
+    /// folder RetroArch would otherwise put beside its program (Windows) or in ~/.config (Linux) is named.
+    /// Controllers use RetroArch's own autoconfig profiles; Select+Start leaves a game, as on the Mac.
+    static func pcKeys(_ p: Profile, paths: Paths) -> [String: String] {
+        let support = paths.retroarchSupport
+        var keys = [
+            "libretro_directory": paths.retroarchCores.path,
+            "libretro_info_path": support.appending(path: "info").path,
+            "assets_directory": support.appending(path: "assets").path,
+            "joypad_autoconfig_dir": support.appending(path: "autoconfig").path,
+            "video_shader_dir": support.appending(path: "shaders").path,
+            "rgui_config_directory": support.appending(path: "config").path,
+            "input_remapping_directory": support.appending(path: "config/remaps").path,
+            "content_database_path": support.appending(path: "database/rdb").path,
+            "cheat_database_path": support.appending(path: "cheats").path,
+            "overlay_directory": support.appending(path: "overlays").path,
+            "video_filter_dir": support.appending(path: "filters/video").path,
+            "audio_filter_dir": support.appending(path: "filters/audio").path,
+            "thumbnails_directory": support.appending(path: "thumbnails").path,
+            "screenshot_directory": support.appending(path: "screenshots").path,
+            "core_assets_directory": support.appending(path: "downloads").path,
+            "cache_directory": support.appending(path: "cache").path,
+            "rgui_browser_directory": p.libraryRoot.path,
+            // Start+Select, on the first press.
+            "input_quit_gamepad_combo": "4",
+            "quit_press_twice": "false",
+        ]
+        // The CRT presets are slang shaders, which RetroArch's default Linux driver (gl) can't load.
+        if paths.platform == .linux { keys["video_driver"] = "vulkan" }
+        return keys
+    }
+
     /// xemu without its BIOS opens full screen at an error with no controller way out, so ES-DE lists Xbox
     /// only once both files are in place (adding them in Games re-applies). PS2 waits for PCSX2 and a BIOS.
     static func esdeSystems(_ p: Profile, paths: Paths, bios: [BiosFile]) -> Set<SystemID> {
@@ -142,7 +180,7 @@ public enum ProfileRenderer {
         // PS2 likewise: without PCSX2 (Rosetta declined) ES-DE can't find the emulator, and without a BIOS
         // PCSX2 starts and quits at once.
         if systems.contains(.ps2), Ps2Bios.first(in: paths.ps2Bios) == nil
-            || !FileManager.default.fileExists(atPath: paths.applications.appending(path: "PCSX2.app").path) {
+            || !FileManager.default.fileExists(atPath: paths.installed(appID: "pcsx2").path) {
             systems.remove(.ps2)
         }
         // Switch only once its guided setup is done and Ryubing's settings are in a known format.

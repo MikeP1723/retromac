@@ -28,7 +28,8 @@ public enum ESDESystems {
         .switch: Info(fullname: "Nintendo Switch", extensions: ["nca", "nro", "nso", "nsp", "xci"]),
     ]
 
-    /// Standalone emulators: ES-DE find-rule name, executable inside the app, launch command.
+    /// Standalone emulators: ES-DE find-rule name, executable inside the app (the Mac's; see
+    /// `Paths.executable(appID:)` for the others), launch command.
     static let standalones: [String: (rule: String, executable: String, label: String, command: String)] = [
         "dolphin": ("DOLPHIN", "Dolphin.app/Contents/MacOS/Dolphin", "Dolphin", "%EMULATOR_DOLPHIN% -b -e %ROM%"),
         // Full screen comes from xemu.toml.
@@ -44,17 +45,27 @@ public enum ESDESystems {
     /// Xbox on a network library: XemuLauncher copies the game to this Mac, then starts xemu on the copy.
     static let xemuLauncherCommand = "%EMULATOR_RETROMAC_XEMU% %ROM%"
 
-    public static func xml(for systems: Set<SystemID>, manifest: Manifest, library: URL, copiesXboxDiscs: Bool = false) -> String {
+    /// `paths` is RetroPC's: its RetroArch and (on Windows) Dolphin are told where their settings are.
+    public static func xml(for systems: Set<SystemID>, manifest: Manifest, library: URL, copiesXboxDiscs: Bool = false,
+                           paths: Paths? = nil) -> String {
+        let pc = paths.flatMap { $0.platform == .macos ? nil : $0 }
         var out = "<?xml version=\"1.0\"?>\n<systemList>\n"
         for system in SystemID.allCases where systems.contains(system) {
             guard let info = info[system] else { continue }
             let label: String, command: String
             if let core = manifest.core(for: system) {
                 label = core.libraryName
-                command = "%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/\(core.file) %ROM%"
+                let config = pc.map { " --config \(quoted($0.retroarchConfig.path))" } ?? ""
+                command = "%EMULATOR_RETROARCH%\(config) -L %CORE_RETROARCH%/\(core.file) %ROM%"
             } else if let app = manifest.app(for: system), let standalone = standalones[app.id] {
                 label = standalone.label
-                command = system == .xbox && copiesXboxDiscs ? xemuLauncherCommand : standalone.command
+                if system == .xbox && copiesXboxDiscs {
+                    command = xemuLauncherCommand
+                } else if app.id == "dolphin", let pc, pc.platform == .windows {
+                    command = "%EMULATOR_DOLPHIN% -u \(quoted(pc.dolphinUser.path)) -b -e %ROM%"
+                } else {
+                    command = standalone.command
+                }
             } else if system == .switch {
                 label = "Ryubing"
                 command = ryubingCommand
@@ -79,6 +90,9 @@ public enum ESDESystems {
         return out + "</systemList>\n"
     }
 
+    /// A path as one word of an ES-DE command, XML-escaped.
+    static func quoted(_ path: String) -> String { ESDESettings.xmlEscape("\"\(path)\"") }
+
     /// RetroArch, the standalones in a fixed order, then Ryubing: what Console Mode's exit combo quits.
     public static let emulatorApps = ["RetroArch.app"]
         + standalones.values.sorted { $0.rule < $1.rule }.map { String($0.executable.prefix { $0 != "/" }) }
@@ -87,7 +101,7 @@ public enum ESDESystems {
     /// ES-DE's own find rules expect emulators in /Applications; these point at retromac's copies.
     public static func findRules(paths: Paths) -> String {
         let emulators = [("RETROARCH", paths.retroarchExecutable)]
-            + standalones.values.sorted { $0.rule < $1.rule }.map { ($0.rule, paths.applications.appending(path: $0.executable)) }
+            + standalones.sorted { $0.value.rule < $1.value.rule }.map { ($0.value.rule, paths.executable(appID: $0.key)) }
             + [("RYUJINX", paths.ryubingExecutable), ("RETROMAC_XEMU", paths.xemuLauncher)]
         var out = """
             <?xml version="1.0"?>

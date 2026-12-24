@@ -76,6 +76,12 @@ public struct Paths: Sendable {
     /// The manifest the current install was last updated to.
     public var appliedManifest: URL { root.appending(path: "manifest.json") }
 
+    /// What an app is installed as: the .app, the AppImage, or the app's folder.
+    public func installed(appID: String) -> URL {
+        let program = executable(appID: appID).path.dropFirst(applications.path.count).split(separator: "/")
+        return applications.appending(path: String(program.first ?? Substring(appID)))
+    }
+
     public var retroarchExecutable: URL { executable(appID: "retroarch") }
     /// RetroArch's data. On the Mac, RetroArch's own default. RetroPC keeps it in its own folder, apart
     /// from the app (which an update replaces) and from any RetroArch the user already has, and starts
