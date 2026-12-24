@@ -120,7 +120,7 @@ class BridgeTransport implements Transport {
   }
 
   async send(line: string) {
-    await fetch('/__core/send', { method: 'POST', body: line })
+    await fetch('/__core/send', { method: 'POST', body: line, headers: { 'X-RetroPC-Bridge': '1' } })
   }
 }
 

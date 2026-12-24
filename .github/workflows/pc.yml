@@ -62,13 +62,20 @@ jobs:
       - name: Build the core
         shell: pwsh
         run: |
-          swift build -c release --product retropc-core --static-swift-stdlib
-          New-Item -ItemType Directory -Force pc/src-tauri/binaries | Out-Null
-          Copy-Item .build/release/retropc-core.exe pc/src-tauri/binaries/retropc-core-x86_64-pc-windows-msvc.exe
+          # Not --static-swift-stdlib: the Windows toolchain has no static curl or xml2 for Foundation.
+          # The Swift runtime's DLLs go into the installer beside the program instead.
+          swift build -c release --product retropc-core
+          $bin = swift build -c release --show-bin-path
+          New-Item -ItemType Directory -Force pc/src-tauri/binaries, pc/src-tauri/windows-runtime | Out-Null
+          Copy-Item "$bin/retropc-core.exe" pc/src-tauri/binaries/retropc-core-x86_64-pc-windows-msvc.exe
+          $runtime = Split-Path (Get-Command swiftCore.dll).Source
+          Copy-Item "$runtime/*.dll" pc/src-tauri/windows-runtime/
+          Get-ChildItem pc/src-tauri/windows-runtime | Measure-Object -Property Length -Sum | ForEach-Object { "{0} runtime DLLs, {1:N0} MB" -f $_.Count, ($_.Sum / 1MB) }
+          "CORE=$bin/retropc-core.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: The core starts
         shell: bash
         run: |
-          reply="$( (echo '{"id":1,"method":"state"}'; sleep 2) | .build/release/retropc-core.exe)"
+          reply="$( (echo '{"id":1,"method":"state"}'; sleep 2) | "$CORE")"
           echo "$reply"
           echo "$reply" | grep -q '"product":"RetroPC"'
       - name: Build the app

@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../../Sources/RetromacCore/Resources/": "resources/",
+      "windows-runtime/": "./"
+    }
+  }
+}
