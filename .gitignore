@@ -3,3 +3,5 @@ build/
 .swiftpm/
 .DS_Store
 Package.resolved
+# A crashed Linux test run leaves a core dump in the mounted source folder.
+/core
