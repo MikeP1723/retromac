@@ -10,7 +10,9 @@ func option(_ name: String) -> String? {
 }
 
 let platform = option("--platform").flatMap(Platform.init(rawValue:)) ?? .current
-let home = option("--home").map { URL(filePath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser
+// On Linux, $HOME wins over the password database, as it does for every other program there.
+let environmentHome = platform == .linux ? ProcessInfo.processInfo.environment["HOME"].flatMap { $0.hasPrefix("/") ? URL(filePath: $0) : nil } : nil
+let home = option("--home").map { URL(filePath: $0) } ?? environmentHome ?? FileManager.default.homeDirectoryForCurrentUser
 let paths = Paths(home: home, platform: platform)
 
 let output = NSLock()
