@@ -163,3 +163,15 @@ func request(_ id: Int, _ method: String, _ params: [String: Any] = [:]) -> Data
     #expect(PCService.problem(.linux, isX86: true) == nil)
     #expect(PCService.problem(.windows, isX86: false) == nil)
 }
+
+@Test func pcFindsItsResourcesWhereTheInstallerPutsThem() throws {
+    let windows = try makeTempDir()
+    try write("{}", to: windows.appending(path: "resources/windows-manifest.json"))
+    #expect(Resources.installed("windows-manifest", ext: "json", programFolder: windows)?.path == windows.appending(path: "resources/windows-manifest.json").path)
+
+    let linux = try makeTempDir()
+    try FileManager.default.createDirectory(at: linux.appending(path: "bin"), withIntermediateDirectories: true)
+    try write("{}", to: linux.appending(path: "lib/RetroPC/resources/linux-manifest.json"))
+    #expect(Resources.installed("linux-manifest", ext: "json", programFolder: linux.appending(path: "bin"))?.path == linux.appending(path: "lib/RetroPC/resources/linux-manifest.json").path)
+    #expect(Resources.installed("display_rules", ext: "json", programFolder: linux.appending(path: "bin")) == nil)
+}

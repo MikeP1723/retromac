@@ -120,7 +120,8 @@ public actor PCService {
             "platform": paths.platform.rawValue,
             "version": RetroPC.version,
             "setUp": isSetUp,
-            "problem": Self.problem(paths.platform) ?? NSNull(),
+            // Only about the computer it's really running on, not a platform chosen with --platform.
+            "problem": (paths.platform == .current ? Self.problem(paths.platform) : nil) ?? NSNull(),
             "busy": busy ?? NSNull(),
             "libraryPath": Self.native(profile.libraryRoot, paths.platform),
             "look": profile.look.rawValue,

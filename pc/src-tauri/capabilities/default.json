@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What RetroPC's one window may do: run its own core, pick files, open the games folder.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "opener:allow-open-path",
+    {
+      "identifier": "shell:allow-spawn",
+      "allow": [{ "name": "binaries/retropc-core", "sidecar": true, "args": false }]
+    },
+    "shell:allow-stdin-write"
+  ]
+}
