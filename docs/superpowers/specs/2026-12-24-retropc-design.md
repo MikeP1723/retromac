@@ -68,7 +68,13 @@ Windows can't be built on Mike's Mac. It's compiled and tested only in GitHub Ac
   - A real headless install works in the Linux container: `retromac-tool install --systems nes,snes,xbox,ps2 --home DIR` then `apply --profile FILE`.
   - Hashes for CryptoKit-less platforms are plain Swift (`Support/Hash.swift`): swift-crypto's BoringSSL didn't build with the Windows toolchain in CI.
   - Bundled PC manifests are `linux-manifest.json` and `windows-manifest.json`. Never name a resource `<name>-linux.json`: Foundation's bundle lookup serves it in place of `<name>.json` on Linux.
-- **Next:** phase 4 (`retropc-core` sidecar), then the Tauri UI.
+- **2026-12-24, later:** phases 4 and 5 in place.
+  - `retropc-core` (Sources/retropc-core, logic in `RetromacCore/PC/PCService.swift`): line-delimited JSON on stdin/stdout. Methods: `state`, `setProfile`, `install`, `play`, `library`, `analyze`, `commit`, `clearImport`, `updateDats`. Events: `log`, `scan`, `fatal`.
+  - `pc/`: Tauri 2 + React. The Rust side is only the window and three plugins (shell, dialog, opener); the page starts the core as a sidecar. `npm run dev` in a browser relays to `.build/debug/retropc-core` through `dev-bridge.ts`, so the UI can be worked on without Rust.
+  - Verified on the Mac with a headless browser against the real core faking Linux (`RETROPC_CORE_ARGS="--home DIR --platform linux"`): setup → real downloads → home → add a game.
+  - `.github/workflows/pc.yml` builds the AppImage and the Windows installer as workflow artifacts. Nothing is published.
+  - The manifest's executables are a table in `Paths.executable(appID:)`, not a manifest field as first written above.
+- **Not done yet (in order):** a launch on real Linux and Windows hardware; Windows 10 7z extraction; app and self-update on PC (the Mac's `Updater` and `SelfUpdater` aren't wired into `PCService`); console mode; network library; Switch (detect-only) on PC; release workflow and `manifest-<platform>.json` publishing; Windows code signing.
 
 ## Open items and risks
 
