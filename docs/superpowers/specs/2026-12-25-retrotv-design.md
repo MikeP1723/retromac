@@ -54,7 +54,7 @@ Every decision below is Claude's unless marked. Nothing here is built beyond the
    - Try the RetroArch route once: can a second app get a core into it without the user? Settles decision 1.
    - Install an APK from an app on Android TV 11 and record exactly what the user has to press.
    - Confirm ES-DE has no public Android download.
-1. **Skeleton:** `tv/` Gradle project, TV launcher entry and banner, CI job that builds a debug APK and runs unit tests.
+1. **Skeleton (done):** `tv/` Gradle project, TV launcher entry and banner, CI job that builds a debug APK and runs unit tests.
 2. **Core and manifest:** `manifest-android.json`, core download and verification into private storage, the JNI core or the Kotlin port.
 3. **Play:** game browser over a local folder, launch into the embedded player, pause menu (resume, save, load, quit), controller mapping with the Mac's face-button policy.
 4. **Library sources:** USB drives and SMB shares; names and art.
@@ -80,6 +80,7 @@ What the spike changed:
 
 - **Three source changes were needed for Android:** `import Android` where libc calls are used (`ConsoleAgent.swift`, `retropc-core/main.swift`), and a `RETROMAC_RESOURCES` folder that `Resources.url` checks first. Without it the core stops on its first bundled-file read, because an Android app has no program folder for `Bundle.module` to find. The app copies the files out of its assets and passes the path.
 - **Size is the cost of the shared core.** The Swift runtime libraries are about 120 MB per CPU type untrimmed; `lib_FoundationICU.so` alone is 45 MB. An ARM64-only APK with unused libraries dropped is the first thing to measure in phase 1. If it stays above roughly 80 MB, the fallback is a Kotlin port of the small part of the core the TV needs (manifest, policy, library scan).
+  - *Measured in phase 1 (run 51849854728):* with only the libraries the core asks for, the ARM64-only debug APK is 59 MB to download and its native libraries take 118 MB installed. Under the line, so the Swift core stays. Nothing could be dropped: the core needs every Foundation library, ICU included.
 - **The core is a library only.** `retropc-core` as a static Android program fails to link (OpenSSL symbols). Not needed.
 - **Build output moved.** Swift 6.4 puts products in `.build/out/Products/Release-android-<arch>/`, not `.build/<triple>/release/`.
 
