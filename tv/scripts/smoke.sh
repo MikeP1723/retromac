@@ -25,6 +25,9 @@ adb logcat -c
 adb shell am start -n com.petersoft.retrotv/.MainActivity
 sleep 12
 adb exec-out screencap -p > $out/games.png
+# The emulator is a phone, which starts in touch mode: its first key press only leaves that mode. A TV has none.
+adb shell input keyevent KEYCODE_DPAD_UP
+sleep 1
 adb shell input keyevent KEYCODE_DPAD_CENTER
 sleep 20
 adb exec-out screencap -p > $out/play.png
