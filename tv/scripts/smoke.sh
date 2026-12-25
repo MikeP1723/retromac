@@ -83,6 +83,11 @@ for pair in snes:sfc genesis:md n64:z64 psx:chd; do
   adb exec-out screencap -p > $out/probe-$system.png
   adb logcat -d -b all | grep -E "RetroTV|libretrodroid|Fatal signal| DEBUG " > $out/probe-$system.txt
   if grep -q "LibretroDroid::create" $out/probe-$system.txt; then echo "PROBE $system: the core crashed as the player started it"; failed=1
+  # libretro's x86-64 Android build of BlastEm leaves two symbols of its x86 code generator undefined
+  # (gen_burst_read, gen_mem_fun), so it cannot load on this emulator. The ARM64 build, the one TV boxes
+  # get, has none undefined. Genesis can therefore only be tried on a real box.
+  elif grep -q "Cannot dlopen" $out/probe-$system.txt && [ $system = genesis ]; then echo "PROBE $system: cannot load on x86-64 (known); ARM64 untested here"
+  elif grep -q "Cannot dlopen" $out/probe-$system.txt; then echo "PROBE $system: the core would not load"; failed=1
   elif grep -q "Fatal signal" $out/probe-$system.txt; then echo "PROBE $system: started, then crashed on the noise"
   else echo "PROBE $system: started"; fi
   adb shell am force-stop com.petersoft.retrotv
