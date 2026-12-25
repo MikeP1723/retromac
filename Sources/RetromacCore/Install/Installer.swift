@@ -87,6 +87,8 @@ public struct Installer: Sendable {
         let fm = FileManager.default
         removeStaleStaging()
 
+        try await installTools()
+
         for app in manifest.apps where app.systems.map({ !systems.isDisjoint(with: $0) }) ?? true {
             let target = paths.applications.appending(path: app.appName)
             if fm.fileExists(atPath: target.path) {
@@ -231,6 +233,27 @@ public struct Installer: Sendable {
         }
     }
 
+    /// Tools the rest of the install needs, replaced whenever the file isn't the one the manifest pins.
+    func installTools() async throws {
+        let fm = FileManager.default
+        for tool in manifest.tools ?? [] {
+            let target = paths.tool(fileName: tool.fileName)
+            if fm.fileExists(atPath: target.path), (try? SHA256File.hex(of: target)) == tool.sha256 { continue }
+            try await withTempDir { tmp in
+                let download = try await fetch(tool.url, id: tool.id, sha256: tool.sha256, into: tmp)
+                try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                try fm.moveItem(at: download, to: target)
+            }
+        }
+    }
+
+    /// Opens .7z downloads with the manifest's 7-Zip when it's installed, and everything else as before.
+    var archive: Archive {
+        let sevenZip = paths.sevenZip
+        return Archive(runner: runner, sevenZip: FileManager.default.fileExists(atPath: sevenZip.path) ? sevenZip : nil)
+    }
+
     /// RetroPC's apps: an AppImage (downloaded as one, or inside an archive) or a folder of program files
     /// (a zip or 7z whose contents are at the top level or in one folder).
     func stagePCApp(_ app: AppEntry, staging: URL, tmp: URL) async throws {
@@ -248,7 +271,7 @@ public struct Installer: Sendable {
         try fm.moveItem(at: download, to: archive)
         let out = tmp.appending(path: "out")
         try fm.createDirectory(at: out, withIntermediateDirectories: true)
-        try Archive(runner: runner).extract(archive, to: out)
+        try self.archive.extract(archive, to: out)
         let dataRoot: URL
         if isAppImage(app.appName) {
             guard let image = Self.find(app.archiveAppName ?? app.appName, under: out) else {
@@ -312,7 +335,7 @@ public struct Installer: Sendable {
         try FileManager.default.createDirectory(at: extracted, withIntermediateDirectories: true)
         let archive = try await fetch(core.url, id: core.id, sha256: core.sha256, into: work)
         let sha = try SHA256File.hex(of: archive)
-        try Archive(runner: runner).extract(archive, to: extracted)
+        try self.archive.extract(archive, to: extracted)
         guard let found = Self.find(core.file, under: extracted) else {
             throw InstallError.fileNotFoundInArchive(core.file)
         }

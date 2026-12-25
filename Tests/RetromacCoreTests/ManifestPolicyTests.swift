@@ -73,3 +73,19 @@ import Testing
                            license: "MIT", system: .xbox, fileName: "x")]
     #expect(ManifestPolicy.violations(m).contains { $0.contains("evil.example") })
 }
+
+@Test func toolsArePinnedAndFromAllowedHosts() throws {
+    var m = Manifest.fixture()
+    let sha = String(repeating: "a", count: 64)
+    m.tools = [ToolEntry(id: "7zr", version: "1", url: URL(string: "https://github.com/ip7z/7zip/releases/download/1/7zr.exe")!,
+                         sha256: sha, license: "LGPL-2.1-or-later", fileName: "7zr.exe")]
+    #expect(ManifestPolicy.violations(m).isEmpty)
+    m.tools?[0].sha256 = "nope"
+    m.tools?[0].url = URL(string: "http://example.com/7zr.exe")!
+    m.tools?[0].fileName = "../7zr.exe"
+    #expect(ManifestPolicy.violations(m).count == 4)
+    // Only Windows needs one; a manifest without the key still decodes, and the Mac's has none.
+    #expect(try Manifest.bundled().tools == nil)
+    #expect(try Manifest.bundled(platform: .linux).tools == nil)
+    #expect(try Manifest.bundled(platform: .windows).tools?.map(\.fileName) == ["7zr.exe"])
+}

@@ -75,6 +75,22 @@ public struct AssetEntry: Codable, Equatable, Sendable {
     }
 }
 
+/// A program RetroPC itself needs to install the rest (7-Zip's `7zr.exe` on Windows): one file,
+/// downloaded as is and kept under RetroPC's own folder.
+public struct ToolEntry: Codable, Equatable, Sendable {
+    public var id: String
+    public var version: String
+    public var url: URL
+    public var sha256: String
+    public var license: String
+    public var fileName: String
+
+    public init(id: String, version: String, url: URL, sha256: String, license: String, fileName: String) {
+        self.id = id; self.version = version; self.url = url; self.sha256 = sha256
+        self.license = license; self.fileName = fileName
+    }
+}
+
 /// A libretro core; `file` is the dylib inside the .zip/.7z at `url`.
 /// `sha256` is nil for cores libretro publishes only at a mutable `latest/` URL.
 public struct CoreEntry: Codable, Equatable, Sendable {
@@ -105,12 +121,15 @@ public struct Manifest: Codable, Equatable, Sendable {
     public var apps: [AppEntry]
     public var cores: [CoreEntry]
     public var assets: [AssetEntry]
+    /// Absent from the Mac's manifest, and from its JSON when empty.
+    public var tools: [ToolEntry]?
     public var retromac: SelfEntry?
 
     public init(schemaVersion: Int, manifestVersion: Int, minAppVersion: String,
-                apps: [AppEntry], cores: [CoreEntry], assets: [AssetEntry] = [], retromac: SelfEntry? = nil) {
+                apps: [AppEntry], cores: [CoreEntry], assets: [AssetEntry] = [], tools: [ToolEntry]? = nil,
+                retromac: SelfEntry? = nil) {
         self.schemaVersion = schemaVersion; self.manifestVersion = manifestVersion
-        self.minAppVersion = minAppVersion; self.apps = apps; self.cores = cores; self.assets = assets; self.retromac = retromac
+        self.minAppVersion = minAppVersion; self.apps = apps; self.cores = cores; self.assets = assets; self.tools = tools; self.retromac = retromac
     }
 
     /// `assets` is optional in JSON, so manifests from before it keep decoding.
@@ -122,6 +141,7 @@ public struct Manifest: Codable, Equatable, Sendable {
         apps = try c.decode([AppEntry].self, forKey: .apps)
         cores = try c.decode([CoreEntry].self, forKey: .cores)
         assets = try c.decodeIfPresent([AssetEntry].self, forKey: .assets) ?? []
+        tools = try c.decodeIfPresent([ToolEntry].self, forKey: .tools)
         retromac = try c.decodeIfPresent(SelfEntry.self, forKey: .retromac)
     }
 

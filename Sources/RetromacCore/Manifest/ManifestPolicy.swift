@@ -55,6 +55,12 @@ public enum ManifestPolicy {
             out += transport(asset.id, asset.url)
             out += unsafe(asset.id, ["id": asset.id, "fileName": asset.fileName])
         }
+        for tool in m.tools ?? [] {
+            out += common(tool.id, tool.license, .universal, false, tool.url)
+            if !isSHA256(tool.sha256) { out.append("\(tool.id): sha256 must be 64 lowercase hex chars") }
+            out += transport(tool.id, tool.url)
+            out += unsafe(tool.id, ["id": tool.id, "fileName": tool.fileName])
+        }
         if let app = m.retromac {
             if !isSHA256(app.sha256) { out.append("retromac: sha256 must be 64 lowercase hex chars") }
             out += transport("retromac", app.url)

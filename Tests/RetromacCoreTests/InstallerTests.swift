@@ -466,3 +466,61 @@ func makeZip(of source: URL, at zip: URL) throws {
     }
     #endif
 }
+
+/// Records every command and runs none.
+final class RecordingRunner: CommandRunner, @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls: [[String]] = []
+    var commands: [[String]] { lock.withLock { calls } }
+    func run(_ executable: String, _ args: [String], input: String?) throws -> String {
+        lock.withLock { calls.append([executable] + args) }
+        return ""
+    }
+}
+
+private func toolEntry(_ local: URL) throws -> ToolEntry {
+    ToolEntry(id: "7zr", version: "1.0", url: host.serve(local, host: "github.com"), sha256: try SHA256File.hex(of: local),
+              license: "LGPL-2.1-or-later", fileName: "7zr.exe")
+}
+
+@Test func toolIsInstalledAndReplacedWhenItIsNotThePinnedFile() async throws {
+    let tmp = try makeTempDir()
+    let paths = Paths(home: tmp, platform: .windows)
+    let file = tmp.appending(path: "7zr.exe")
+    try Data("seven zip".utf8).write(to: file)
+    var m = manifest()
+    m.tools = [try toolEntry(file)]
+    _ = try await installer(m, paths).install(systems: [])
+    #expect(try Data(contentsOf: paths.sevenZip) == Data("seven zip".utf8))
+    // Tampered with, or pinned to a new build: fetched again.
+    try Data("something else".utf8).write(to: paths.sevenZip)
+    _ = try await installer(m, paths).install(systems: [])
+    #expect(try Data(contentsOf: paths.sevenZip) == Data("seven zip".utf8))
+}
+
+@Test func toolWithTheWrongChecksumIsNotInstalled() async throws {
+    let tmp = try makeTempDir()
+    let paths = Paths(home: tmp, platform: .windows)
+    let file = tmp.appending(path: "7zr.exe")
+    try Data("seven zip".utf8).write(to: file)
+    var m = manifest()
+    m.tools = [try toolEntry(file)]
+    m.tools?[0].sha256 = String(repeating: "b", count: 64)
+    await #expect(throws: InstallError.self) { _ = try await installer(m, paths).install(systems: []) }
+    #expect(!FileManager.default.fileExists(atPath: paths.sevenZip.path))
+}
+
+@Test func sevenZipOpens7zFilesAndNothingElse() throws {
+    let runner = RecordingRunner()
+    let tool = URL(filePath: "/tools/7zr.exe"), out = URL(filePath: "/out")
+    let archive = Archive(runner: runner, sevenZip: tool)
+    try archive.extract(URL(filePath: "/tmp/archive.7z"), to: out)
+    #expect(runner.commands.last == [tool.path, "x", "-y", "-bso0", "-bsp0", "-o" + out.path, "/tmp/archive.7z"])
+    if Archive.tar != nil {
+        try archive.extract(URL(filePath: "/tmp/archive.zip"), to: out)
+        #expect(runner.commands.last?.first == Archive.tar)
+        // 7zr has no bsdtar exclude patterns, so those stay with tar.
+        try archive.extract(URL(filePath: "/tmp/archive.7z"), to: out, excluding: ["*.txt"])
+        #expect(runner.commands.last?.first == Archive.tar)
+    }
+}

@@ -5,8 +5,11 @@ import Foundation
 /// tar.exe (also bsdtar) on Windows, and bsdtar, unzip or 7z on Linux, which guarantees none of them.
 public struct Archive: Sendable {
     let runner: any CommandRunner
+    /// A standalone 7-Zip that opens .7z files in place of tar. Windows 10's tar.exe is built without
+    /// LZMA, so it can't read the .7z downloads; Windows 11's can.
+    let sevenZip: URL?
 
-    public init(runner: any CommandRunner) { self.runner = runner }
+    public init(runner: any CommandRunner, sevenZip: URL? = nil) { self.runner = runner; self.sevenZip = sevenZip }
 
     /// bsdtar, which reads zip, 7z and tar alike; nil on a Linux without libarchive's tools.
     public static var tar: String? {
@@ -27,6 +30,10 @@ public struct Archive: Sendable {
 
     /// Unpacks into `directory`, which must exist. `excluding` are bsdtar patterns.
     public func extract(_ archive: URL, to directory: URL, excluding: [String] = []) throws {
+        if let sevenZip, excluding.isEmpty, archive.pathExtension.lowercased() == "7z" {
+            try runner.run(sevenZip.path, ["x", "-y", "-bso0", "-bsp0", "-o" + directory.path, archive.path])
+            return
+        }
         if let tar = Self.tar {
             try runner.run(tar, ["-xf", archive.path, "-C", directory.path] + excluding.flatMap { ["--exclude", $0] })
             return

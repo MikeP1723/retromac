@@ -176,6 +176,11 @@ public struct Paths: Sendable {
         }
     }
 
+    /// Where a manifest tool is kept.
+    public func tool(fileName: String) -> URL { root.appending(path: "tools/\(fileName)") }
+    /// 7-Zip's standalone extractor, which only RetroPC on Windows installs.
+    public var sevenZip: URL { tool(fileName: "7zr.exe") }
+
     /// Where a manifest data asset is installed.
     public func assetTarget(_ asset: AssetEntry) -> URL {
         switch asset.system {
