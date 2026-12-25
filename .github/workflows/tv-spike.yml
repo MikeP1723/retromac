@@ -39,8 +39,8 @@ jobs:
           for pair in x86_64:x86_64 aarch64:arm64-v8a; do
             arch=${pair%%:*}; abi=${pair##*:}
             out=out/jniLibs/$abi; mkdir -p $out
-            build=.build/$arch-unknown-linux-android28/release
-            cp $build/libRetroTVCore.so $out/
+            find .build -name 'libRetroTVCore.so' -o -name '*.resources' -o -name '*.bundle' | grep -v Intermediates
+            cp "$(find .build -name libRetroTVCore.so -path "*$arch*" ! -path '*Intermediates*' | head -1)" $out/
             cp $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/*/sysroot/usr/lib/$arch-linux-android/libc++_shared.so $out/
             # Every Swift runtime library, then those nothing asks for are dropped by size report only.
             find "$sdk" -path "*$arch*" -name '*.so' ! -name 'lib_Testing*' ! -name 'libXCTest*' ! -name 'libTesting*' -exec cp -n {} $out/ \;
@@ -48,8 +48,8 @@ jobs:
             ls -la $out; du -sh $out
           done
           mkdir -p out/program
-          cp .build/x86_64-unknown-linux-android28/release/retropc-core out/program/ || true
-          cp -R .build/x86_64-unknown-linux-android28/release/*.resources out/program/ || true
+          prog=$(find .build -type f -name retropc-core -path '*x86_64*' ! -path '*Intermediates*' | head -1)
+          [ -n "$prog" ] && cp "$prog" out/program/ && cp -R "$(dirname "$prog")"/*.resources out/program/ || true
           ls -la out/program || true
       - uses: actions/upload-artifact@v4
         with:

@@ -2,6 +2,9 @@
 // RetroPC's window starts this and talks to it: one JSON request per line on stdin, replies and progress on
 // stdout. See PCService. `--home DIR` and `--platform linux|windows` are for trying it out.
 import Foundation
+#if canImport(Android)
+import Android
+#endif
 import RetromacCore
 
 let arguments = Array(CommandLine.arguments.dropFirst())
