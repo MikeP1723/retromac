@@ -91,4 +91,18 @@ class ReplyTest {
             ),
         )
     }
+
+    @Test fun aNetworkShareTheBoxMountedIsLookedAtToo() {
+        val storage = java.nio.file.Files.createTempDirectory("storage").toFile()
+        for (folder in listOf("emulated/0", "self/primary", "1A2B-3C4D/Games", "NAS/media/Games", "NAS/.hidden", "NAS/backups")) {
+            java.io.File(storage, folder).mkdirs()
+        }
+        java.io.File(storage, "stray.txt").writeText("x")
+        val usb = java.io.File(storage, "1A2B-3C4D").path
+        assertEquals(
+            listOf("NAS", "NAS/backups", "NAS/media").map { java.io.File(storage, it).path },
+            otherMounts(storage, listOf("/storage/emulated/0", usb)),
+        )
+        assertEquals(emptyList<String>(), otherMounts(java.io.File(storage, "missing"), emptyList()))
+    }
 }

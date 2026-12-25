@@ -68,6 +68,20 @@ fun volumeRoots(appFolders: List<String?>): List<String> =
         path.indexOf("/Android/data/").takeIf { it > 0 }?.let { path.substring(0, it) }
     }.distinct()
 
+/**
+ * Other places storage is mounted: what is directly under /storage, and one level below that. Some boxes
+ * (the Shield, with its own "network storage" setting) mount a network share there as server, then share,
+ * without listing it as a volume. `known` are volumes already found; Android's own entries are skipped.
+ */
+fun otherMounts(storage: java.io.File, known: List<String>): List<String> {
+    val tops = storage.listFiles().orEmpty()
+        .filter { it.isDirectory && it.name !in setOf("emulated", "self") && it.path !in known }
+        .sortedBy { it.name }
+    return tops.flatMap { top ->
+        listOf(top.path) + top.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") }.sortedBy { it.name }.map { it.path }
+    }
+}
+
 /** `path` if it names something inside `folder`, else null: the player opens nothing from elsewhere. */
 fun inside(path: String?, folder: java.io.File?): String? {
     if (path == null || folder == null) return null

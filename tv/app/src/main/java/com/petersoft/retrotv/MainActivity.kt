@@ -47,7 +47,7 @@ fun library(context: Context): File = File(context.getExternalFilesDir(null) ?: 
 /** The storage the app may look for libraries on, once the user has allowed it; none before. */
 fun volumes(context: Context): List<String> =
     if (context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) emptyList()
-    else volumeRoots(context.getExternalFilesDirs(null).map { it?.absolutePath })
+    else volumeRoots(context.getExternalFilesDirs(null).map { it?.absolutePath }).let { it + otherMounts(File("/storage"), it) }
 
 /** What the home screen shows. `getting` is the console whose emulator is downloading. */
 data class HomeState(

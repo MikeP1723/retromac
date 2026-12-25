@@ -57,7 +57,7 @@ Every decision below is Claude's unless marked. Nothing here is built beyond the
 1. **Skeleton (done):** `tv/` Gradle project, TV launcher entry and banner, CI job that builds a debug APK and runs unit tests.
 2. **Core and manifest (done; the JNI core, reusing the installer):** `manifest-android.json`, core download and verification into private storage, the JNI core or the Kotlin port.
 3. **Play (done on the emulator for NES; see Build notes):** game browser over a local folder, launch into the embedded player, pause menu (resume, save, load, quit), controller mapping with the Mac's face-button policy.
-4. **Library sources:** USB drives and SMB shares; names and art.
+4. **Library sources (USB drives done; network shares through the box's own mounting, see Build notes; names and art not started):** USB drives and SMB shares; names and art.
 5. **Setup and settings:** first-run steps (choose consoles, find games), a look setting limited to what the player's filters can do.
 6. **Updates and release:** core updates, self-update, release workflow publishing the APK and manifest.
 7. **Dolphin:** APK install, launch, GameCube and Wii shown.
@@ -95,6 +95,7 @@ Verified on the Android 11 x86-64 emulator in CI (workflow "RetroTV", run 518610
 - **Genesis cannot be tried in CI.** libretro's x86-64 Android build of BlastEm has two undefined symbols and will not load. The ARM64 build has none, so it should load on a TV box; *unverified*. Its speed there is also unknown (BlastEm's fast path is x86 only). Fallback: ClownMDEmu (AGPL-3.0-or-later). Snes9x and Genesis Plus GX, the usual Android choices, have non-commercial licences and cannot be loaded into a GPL app.
 - **Cores are unzipped by Android's own `/system/bin/unzip`**, which an app may run. The installer is otherwise the Mac's and PC's.
 - **Games come from storage, not the app's folder.** On Android 11 nothing but the app can write to its folder on shared storage, so RetroTV looks on every storage volume (shared storage, USB drives) for a library: the volume, or a folder at its top, holding a folder named after a console. It targets Android 10's storage rules (`targetSdk 29`, legacy storage) so one permission prompt gives the plain file paths cores need.
+- **Network shares use the box's own mounting, not a client inside RetroTV.** The Shield can mount an SMB share itself (Settings, Storage, "Mount network storage"); RetroTV looks under `/storage` for such mounts as it does for drives, so a share then behaves like a USB drive: plain files, nothing to copy before play, no passwords kept by RetroTV. *Unverified* that the Shield puts them there; needs the device. A built-in SMB client (for boxes without this setting) would mean typing a server and password with a remote and copying each game to the box before it starts; left out until a box needs it.
 - **Pause menu** (Back, or a controller's home button): Resume, Save, Load, Quit, as a plain system dialog for now. One save state per game; battery saves are written whenever the player is left. Both live in the app's private folder.
 - **Controllers** are read by LibretroDroid, by position (the bottom face button is the bottom button). Not yet tried with a real controller.
 - **The Mac CI job** did not run on several pushes (no macOS runner free at GitHub); the Mac suite was run locally each time.
