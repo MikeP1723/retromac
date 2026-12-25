@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPIKE: proves the shared core runs inside an Android app. One JSON request in, one JSON reply out.
 import Foundation
+#if canImport(Android)
+import Android
+#endif
 import RetromacCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking

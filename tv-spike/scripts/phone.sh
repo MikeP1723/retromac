@@ -48,7 +48,7 @@ for path in /sdcard/Download/$core /data/data/$app/files/cores/$core /data/data/
   adb logcat -c
   adb shell am start -n $ra/com.retroarch.browser.retroactivity.RetroActivityFuture \
     -e ROM /sdcard/Download/green.nes -e LIBRETRO $path \
-    -e CONFIGFILE /storage/emulated/0/Android/data/$ra/files/retroarch.cfg -e QUITFOCUS "" >> $out/retroarch.txt 2>&1
+    -e CONFIGFILE /storage/emulated/0/Android/data/$ra/files/retroarch.cfg >> $out/retroarch.txt 2>&1
   sleep 25
   shot retroarch-$n
   echo "=== LIBRETRO=$path" >> $out/retroarch.txt

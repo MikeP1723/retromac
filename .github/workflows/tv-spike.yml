@@ -7,6 +7,7 @@ on:
 jobs:
   swift:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     container: swift:6.4.4-jammy
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +60,7 @@ jobs:
     needs: swift
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -98,6 +100,7 @@ jobs:
   tv:
     # An Android TV image, for what the user has to press when RetroTV installs another app.
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

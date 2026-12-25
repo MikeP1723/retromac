@@ -3,6 +3,9 @@ import Foundation
 #if canImport(Security)
 import Security
 #endif
+#if canImport(Android)
+import Android
+#endif
 
 public enum ConsoleAgentError: Error, Equatable {
     /// The LaunchAgent stores retromac's path; anywhere but an Applications folder it may not survive.
