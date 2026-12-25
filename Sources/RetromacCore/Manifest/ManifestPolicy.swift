@@ -46,6 +46,10 @@ public enum ManifestPolicy {
             } else if core.url.host() != unpinnedCoreHost {
                 out.append("\(core.id): sha256 may be omitted only for cores on \(unpinnedCoreHost)")
             }
+            // RetroTV loads cores into its own process, so there they count as linked.
+            if platform == .android, !LicensePolicy.vendoredAllowed.contains(core.license) {
+                out.append("\(core.id): license \(core.license) can't be loaded into RetroTV")
+            }
             out += transport(core.id, core.url)
             out += unsafe(core.id, ["id": core.id, "file": core.file, "libraryName": core.libraryName])
         }

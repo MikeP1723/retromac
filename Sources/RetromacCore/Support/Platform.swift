@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// The operating system retromac (Mac) or RetroPC (Linux, Windows) is set up for. A value rather than a
+/// The operating system retromac (Mac), RetroPC (Linux, Windows) or RetroTV (Android) is set up for. A value rather than a
 /// compile-time switch, so any host's test run covers every platform's paths and settings.
 public enum Platform: String, Codable, Sendable, CaseIterable {
-    case macos, linux, windows
+    case macos, linux, windows, android
 
     public static var current: Platform {
         #if os(macOS)
         .macos
         #elseif os(Windows)
         .windows
+        #elseif os(Android)
+        .android
         #else
         .linux
         #endif
@@ -20,13 +22,19 @@ public enum Platform: String, Codable, Sendable, CaseIterable {
     public var coreExtension: String {
         switch self {
         case .macos: "dylib"
-        case .linux: "so"
+        case .linux, .android: "so"
         case .windows: "dll"
         }
     }
 
     /// The product's name: what the user sees, and the folder its data lives in.
-    public var productName: String { self == .macos ? "retromac" : "RetroPC" }
+    public var productName: String {
+        switch self {
+        case .macos: "retromac"
+        case .linux, .windows: "RetroPC"
+        case .android: "RetroTV"
+        }
+    }
 }
 
 enum Tools {

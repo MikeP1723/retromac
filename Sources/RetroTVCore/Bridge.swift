@@ -7,21 +7,92 @@ import Android
 #endif
 import RetromacCore
 
-/// One request in, one reply out. Replies carry `ok`; a failed one carries `error`.
+/// The service `start` made. Requests are answered one at a time.
+final class Session: @unchecked Sendable {
+    let lock = NSLock()
+    var service: TVService?
+    /// Tests swap in a folder of files for the internet.
+    var downloader: any Downloader = URLSessionDownloader()
+}
+let session = Session()
+
+/// One request in, one reply out. Replies carry `ok`; a failed one carries `error`, worded for the screen.
 func answer(_ request: String) -> String {
+    session.lock.lock()
+    defer { session.lock.unlock() }
     let object = (try? JSONSerialization.jsonObject(with: Data(request.utf8))) as? [String: Any] ?? [:]
-    let reply: [String: Any]
+    var reply: [String: Any]
+    do {
+        reply = try handle(object)
+        reply["ok"] = true
+    } catch let error as Refusal {
+        reply = ["ok": false, "error": error.message]
+        if let detail = error.detail { reply["detail"] = detail }
+    } catch {
+        reply = ["ok": false, "error": "Something went wrong. Try again.", "detail": "\(error)"]
+    }
+    let data = (try? JSONSerialization.data(withJSONObject: reply, options: [.sortedKeys])) ?? Data("{}".utf8)
+    return String(decoding: data, as: UTF8.self)
+}
+
+/// `message` is for the screen; `detail` is for the log.
+struct Refusal: Error {
+    let message: String
+    var detail: String? = nil
+}
+
+private func handle(_ object: [String: Any]) throws -> [String: Any] {
     switch object["method"] as? String {
     case "start":
         // An Android app has no program folder and no usable temporary folder until it names them.
         if let resources = object["resources"] as? String { setenv("RETROMAC_RESOURCES", resources, 1) }
         if let tmp = object["tmp"] as? String { setenv("TMPDIR", tmp, 1) }
-        reply = ["ok": true, "version": RetroPC.version, "rules": (try? DisplayRules.bundled()) != nil]
+        guard let home = object["home"] as? String, let abi = object["abi"] as? String else {
+            throw Refusal(message: "RetroTV could not start.")
+        }
+        do {
+            session.service = try TVService(home: URL(filePath: home), abi: abi, downloader: session.downloader)
+        } catch TVError.unsupportedProcessor {
+            throw Refusal(message: "RetroTV needs a 64-bit TV box. This one is 32-bit.")
+        }
+        return ["version": RetroPC.version, "systems": try systems()]
+    case "state":
+        return ["systems": try systems()]
+    case "install":
+        guard let service = session.service else { throw Refusal(message: "RetroTV could not start.") }
+        guard let system = (object["system"] as? String).flatMap(SystemID.init(rawValue:)) else {
+            throw Refusal(message: "RetroTV doesn't know that console.")
+        }
+        do {
+            try wait { try await service.install(system) }
+        } catch {
+            throw Refusal(message: "Couldn't get the \(system.displayName) emulator. Check the internet connection and try again.", detail: "\(error)")
+        }
+        return ["systems": try systems()]
     default:
-        reply = ["ok": false, "error": "unknown method"]
+        throw Refusal(message: "RetroTV could not do that.")
     }
-    let data = (try? JSONSerialization.data(withJSONObject: reply, options: [.sortedKeys])) ?? Data("{}".utf8)
-    return String(decoding: data, as: UTF8.self)
+}
+
+private func systems() throws -> [[String: Any]] {
+    guard let service = session.service else { throw Refusal(message: "RetroTV could not start.") }
+    return service.systems().map { system in
+        var out: [String: Any] = ["id": system.id.rawValue, "name": system.id.displayName, "installed": system.installed]
+        if let core = system.core { out["core"] = core.path }
+        return out
+    }
+}
+
+/// Runs async work to its end on the calling thread: Kotlin calls from a background thread and waits.
+private func wait(_ work: @escaping @Sendable () async throws -> Void) throws {
+    final class Outcome: @unchecked Sendable { var error: (any Error)? }
+    let outcome = Outcome(), done = DispatchSemaphore(value: 0)
+    Task.detached {
+        do { try await work() } catch { outcome.error = error }
+        done.signal()
+    }
+    done.wait()
+    if let error = outcome.error { throw error }
 }
 
 public typealias JNIEnv = UnsafeMutablePointer<UnsafePointer<UnsafeRawPointer?>>

@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+
+public enum TVError: Error, Equatable {
+    /// A 32-bit box: libretro's cores and RetroTV's own libraries are 64-bit only.
+    case unsupportedProcessor(String)
+    case unknownSystem(String)
+}
+
+/// What RetroTV (the Android TV app in tv/) asks of the core. RetroTV is the player as well as the menu,
+/// so "installing a console" is downloading its libretro core into the app's own folder.
+public struct TVService: Sendable {
+    /// Android's names for the processors libretro builds cores for and RetroTV ships libraries for.
+    public static let processors: Set<String> = ["arm64-v8a", "x86_64"]
+
+    public let paths: Paths
+    public let manifest: Manifest
+    let downloader: any Downloader
+    let runner: any CommandRunner
+
+    /// `home` is the app's private files folder; `abi` is the device's first supported processor.
+    public init(home: URL, abi: String, manifest: Manifest? = nil, downloader: any Downloader = URLSessionDownloader(),
+                runner: any CommandRunner = ProcessRunner()) throws {
+        self.paths = Paths(home: home, platform: .android)
+        self.manifest = try Self.manifest(try manifest ?? .bundled(platform: .android), abi: abi)
+        self.downloader = downloader
+        self.runner = runner
+    }
+
+    /// The manifest names the TV boxes' processor (ARM64). An emulator on a PC asks for its own: same
+    /// cores, same server, the neighbouring folder.
+    static func manifest(_ manifest: Manifest, abi: String) throws -> Manifest {
+        guard processors.contains(abi) else { throw TVError.unsupportedProcessor(abi) }
+        var out = manifest
+        for index in out.cores.indices {
+            let url = out.cores[index].url
+            guard url.pathComponents.contains("arm64-v8a"),
+                  let swapped = URL(string: url.absoluteString.replacingOccurrences(of: "/arm64-v8a/", with: "/\(abi)/")) else { continue }
+            out.cores[index].url = swapped
+        }
+        return out
+    }
+
+    public struct System: Equatable, Sendable {
+        public var id: SystemID
+        public var installed: Bool
+        /// The core's file once installed: what the player loads.
+        public var core: URL?
+    }
+
+    /// Every console RetroTV can play, in the order the other apps list them.
+    public func systems() -> [System] {
+        let state = (try? InstallState.load(from: paths.state)) ?? .empty
+        return SystemID.allCases.compactMap { id in
+            guard let core = manifest.core(for: id) else { return nil }
+            let file = paths.retroarchCores.appending(path: core.file)
+            let installed = state.cores[core.id] != nil && FileManager.default.fileExists(atPath: file.path)
+            return System(id: id, installed: installed, core: installed ? file : nil)
+        }
+    }
+
+    /// Downloads one console's core. Already there: nothing happens.
+    public func install(_ system: SystemID) async throws {
+        guard manifest.core(for: system) != nil else { throw TVError.unknownSystem(system.rawValue) }
+        _ = try await Installer(manifest: manifest, paths: paths, downloader: downloader, runner: runner).install(systems: [system])
+    }
+}

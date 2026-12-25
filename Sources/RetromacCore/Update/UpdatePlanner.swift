@@ -14,12 +14,14 @@ public struct CoreIndex: Codable, Equatable, Sendable {
     public static let url = url(platform: .macos)
 
     public static func url(platform: Platform) -> URL {
+        // Android's folders are the other way round: `latest`, then the processor (the TV boxes' ARM64).
         let folder = switch platform {
-        case .macos: "apple/osx/arm64"
-        case .linux: "linux/x86_64"
-        case .windows: "windows/x86_64"
+        case .macos: "apple/osx/arm64/latest"
+        case .linux: "linux/x86_64/latest"
+        case .windows: "windows/x86_64/latest"
+        case .android: "android/latest/arm64-v8a"
         }
-        return URL(string: "https://buildbot.libretro.com/nightly/\(folder)/latest/.index-extended")!
+        return URL(string: "https://buildbot.libretro.com/nightly/\(folder)/.index-extended")!
     }
 
     /// Lines are `<date> <8 hex crc> <archive name>`; anything else is skipped.

@@ -9,16 +9,34 @@ object Core {
     external fun handle(request: String): String
 }
 
-/** What the core says about itself when started. */
-data class About(val version: String, val rules: Boolean) {
-    companion object {
-        /** Null when the reply is not a successful `start` reply. */
-        fun parse(reply: String): About? = runCatching {
-            val json = JSONObject(reply)
-            if (json.optBoolean("ok")) About(json.getString("version"), json.optBoolean("rules")) else null
-        }.getOrNull()
+/** A console RetroTV can play. `core` is its emulator's file once downloaded. */
+data class GameSystem(val id: String, val name: String, val installed: Boolean, val core: String?)
 
-        fun request(resources: String, tmp: String): String =
-            JSONObject().put("method", "start").put("resources", resources).put("tmp", tmp).toString()
+/** The core's answer: the consoles, or what to tell the user. */
+data class Reply(val systems: List<GameSystem>, val version: String?, val error: String?) {
+    companion object {
+        const val BROKEN = "RetroTV could not start."
+
+        fun parse(text: String): Reply = runCatching {
+            val json = JSONObject(text)
+            if (!json.optBoolean("ok")) return@runCatching Reply(emptyList(), null, json.optString("error", BROKEN))
+            val list = json.getJSONArray("systems")
+            val systems = (0 until list.length()).map { index ->
+                val system = list.getJSONObject(index)
+                GameSystem(
+                    system.getString("id"), system.getString("name"), system.getBoolean("installed"),
+                    if (system.has("core")) system.getString("core") else null,
+                )
+            }
+            Reply(systems, if (json.has("version")) json.getString("version") else null, null)
+        }.getOrElse { Reply(emptyList(), null, BROKEN) }
     }
+}
+
+object Requests {
+    fun start(resources: String, tmp: String, home: String, abi: String): String =
+        JSONObject().put("method", "start").put("resources", resources).put("tmp", tmp)
+            .put("home", home).put("abi", abi).toString()
+
+    fun install(system: String): String = JSONObject().put("method", "install").put("system", system).toString()
 }

@@ -4,20 +4,50 @@ import Testing
 @testable import RetroTVCore
 import RetromacCore
 
-@Suite struct RetroTVBridgeTests {
-    private func reply(_ request: String) throws -> [String: Any] {
-        try #require(try JSONSerialization.jsonObject(with: Data(answer(request).utf8)) as? [String: Any])
+/// One session for the whole library, as in the app: these run one after another.
+@Suite(.serialized) struct RetroTVBridgeTests {
+    private func reply(_ request: [String: Any]) throws -> [String: Any] {
+        let text = String(decoding: try JSONSerialization.data(withJSONObject: request), as: UTF8.self)
+        return try #require(try JSONSerialization.jsonObject(with: Data(answer(text).utf8)) as? [String: Any])
     }
 
-    @Test func startReportsTheVersionAndFindsTheRules() throws {
-        let reply = try reply(#"{"method":"start"}"#)
-        #expect(reply["ok"] as? Bool == true)
-        #expect(reply["version"] as? String == RetroPC.version)
-        #expect(reply["rules"] as? Bool == true)
+    @Test func startListsTheConsolesAndInstallFetchesOne() throws {
+        let home = try makeTempDir()
+        session.downloader = host
+        defer { session.downloader = URLSessionDownloader(); session.service = nil }
+
+        let started = try reply(["method": "start", "home": home.path, "abi": "x86_64"])
+        #expect(started["ok"] as? Bool == true)
+        #expect(started["version"] as? String == RetroPC.version)
+        let systems = try #require(started["systems"] as? [[String: Any]])
+        #expect(systems.map { $0["id"] as? String } == ["nes", "snes", "genesis", "n64", "psx"])
+        #expect(systems[0]["name"] as? String == "Nintendo Entertainment System")
+        #expect(systems.allSatisfy { $0["installed"] as? Bool == false })
+
+        // Nothing is served for the Genesis core, as when the box is offline.
+        let failed = try reply(["method": "install", "system": "genesis"])
+        #expect(failed["ok"] as? Bool == false)
+        #expect(failed["error"] as? String == "Couldn't get the Sega Genesis emulator. Check the internet connection and try again.")
+
+        let nes = try #require(session.service?.manifest.core(for: .nes))
+        host.serve(try makeCoreZip(in: home, name: nes.file), at: nes.url)
+        let installed = try reply(["method": "install", "system": "nes"])
+        let after = try #require(installed["systems"] as? [[String: Any]])
+        #expect(after[0]["installed"] as? Bool == true)
+        #expect((after[0]["core"] as? String)?.hasSuffix("/cores/mesen_libretro_android.so") == true)
+        #expect(try reply(["method": "state"])["systems"] as? [[String: AnyHashable]] == after as? [[String: AnyHashable]])
+    }
+
+    @Test func a32BitBoxIsToldSo() throws {
+        defer { session.service = nil }
+        let reply = try reply(["method": "start", "home": try makeTempDir().path, "abi": "armeabi-v7a"])
+        #expect(reply["ok"] as? Bool == false)
+        #expect(reply["error"] as? String == "RetroTV needs a 64-bit TV box. This one is 32-bit.")
     }
 
     @Test func anythingElseIsRefused() throws {
-        #expect(try reply(#"{"method":"nope"}"#)["ok"] as? Bool == false)
-        #expect(try reply("not json")["ok"] as? Bool == false)
+        #expect(try reply(["method": "nope"])["ok"] as? Bool == false)
+        #expect(try reply(["method": "state"])["ok"] as? Bool == false)
+        #expect(try JSONSerialization.jsonObject(with: Data(answer("not json").utf8)) as? [String: AnyHashable] == ["ok": false, "error": "RetroTV could not do that."])
     }
 }

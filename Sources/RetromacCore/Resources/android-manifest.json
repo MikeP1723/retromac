@@ -1,0 +1,64 @@
+{
+  "apps": [],
+  "assets": [],
+  "cores": [
+    {
+      "arch": "arm64",
+      "file": "mesen_libretro_android.so",
+      "id": "mesen",
+      "libraryName": "Mesen",
+      "license": "GPL-3.0-or-later",
+      "rosetta": false,
+      "system": "nes",
+      "url": "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/mesen_libretro_android.so.zip",
+      "version": "0.9.9"
+    },
+    {
+      "arch": "arm64",
+      "file": "bsnes_libretro_android.so",
+      "id": "bsnes",
+      "libraryName": "bsnes",
+      "license": "GPL-3.0-only",
+      "rosetta": false,
+      "system": "snes",
+      "url": "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/bsnes_libretro_android.so.zip",
+      "version": "115"
+    },
+    {
+      "arch": "arm64",
+      "file": "blastem_libretro_android.so",
+      "id": "blastem",
+      "libraryName": "BlastEm",
+      "license": "GPL-3.0-or-later",
+      "rosetta": false,
+      "system": "genesis",
+      "url": "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/blastem_libretro_android.so.zip",
+      "version": "v0.6.3-pre"
+    },
+    {
+      "arch": "arm64",
+      "file": "mupen64plus_next_gles3_libretro_android.so",
+      "id": "mupen64plus_next",
+      "libraryName": "Mupen64Plus-Next",
+      "license": "GPL-2.0-or-later",
+      "rosetta": false,
+      "system": "n64",
+      "url": "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/mupen64plus_next_gles3_libretro_android.so.zip",
+      "version": "1.0"
+    },
+    {
+      "arch": "arm64",
+      "file": "pcsx_rearmed_libretro_android.so",
+      "id": "pcsx_rearmed",
+      "libraryName": "PCSX-ReARMed",
+      "license": "GPL-2.0-or-later",
+      "rosetta": false,
+      "system": "psx",
+      "url": "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/pcsx_rearmed_libretro_android.so.zip",
+      "version": "r24"
+    }
+  ],
+  "manifestVersion": 1,
+  "minAppVersion": "0.11.0",
+  "schemaVersion": 1
+}

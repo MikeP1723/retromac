@@ -20,7 +20,7 @@ public struct Paths: Sendable {
         self.systemApplications = systemApplications ?? {
             switch platform {
             case .macos: URL(filePath: "/Applications")
-            case .linux: home.appending(path: "Applications")
+            case .linux, .android: home.appending(path: "Applications")
             case .windows: home.appending(path: "AppData/Local/Programs")
             }
         }()
@@ -30,6 +30,8 @@ public struct Paths: Sendable {
         switch platform {
         case .macos: home.appending(path: "Library/Application Support/retromac")
         case .linux: home.appending(path: ".local/share/retropc")
+        // RetroTV has only its cores and the library; the desktop emulators' paths below follow Linux and go unused.
+        case .android: home.appending(path: "retrotv")
         case .windows: home.appending(path: "AppData/Local/RetroPC")
         }
     }
@@ -121,7 +123,7 @@ public struct Paths: Sendable {
     public var dolphinUser: URL {
         switch platform {
         case .macos: home.appending(path: "Library/Application Support/Dolphin")
-        case .linux: home.appending(path: ".config/dolphin-emu")
+        case .linux, .android: home.appending(path: ".config/dolphin-emu")
         case .windows: root.appending(path: "Dolphin")
         }
     }
@@ -129,7 +131,7 @@ public struct Paths: Sendable {
     public var pcsx2Settings: URL {
         switch platform {
         case .macos: home.appending(path: "Library/Application Support/PCSX2/inis/PCSX2.ini")
-        case .linux: home.appending(path: ".config/PCSX2/inis/PCSX2.ini")
+        case .linux, .android: home.appending(path: ".config/PCSX2/inis/PCSX2.ini")
         case .windows: home.appending(path: "Documents/PCSX2/inis/PCSX2.ini")
         }
     }
@@ -139,7 +141,7 @@ public struct Paths: Sendable {
     public var xemuSupport: URL {
         switch platform {
         case .macos: home.appending(path: "Library/Application Support/xemu")
-        case .linux: home.appending(path: ".local/share/xemu")
+        case .linux, .android: home.appending(path: ".local/share/xemu")
         case .windows: home.appending(path: "AppData/Roaming/xemu")
         }
     }
@@ -154,7 +156,7 @@ public struct Paths: Sendable {
     public var xboxDiscCache: URL {
         switch platform {
         case .macos: home.appending(path: "Library/Caches/retromac/xbox-disc")
-        case .linux: home.appending(path: ".cache/retropc/xbox-disc")
+        case .linux, .android: home.appending(path: ".cache/retropc/xbox-disc")
         case .windows: root.appending(path: "Cache/xbox-disc")
         }
     }
@@ -164,14 +166,14 @@ public struct Paths: Sendable {
     public var ryubingExecutable: URL {
         switch platform {
         case .macos: ryubingApp.appending(path: "Contents/MacOS/Ryujinx")
-        case .linux: ryubingApp.appending(path: "Ryujinx")
+        case .linux, .android: ryubingApp.appending(path: "Ryujinx")
         case .windows: ryubingApp.appending(path: "Ryujinx.exe")
         }
     }
     public var ryubingConfig: URL {
         switch platform {
         case .macos: home.appending(path: "Library/Application Support/Ryujinx/Config.json")
-        case .linux: home.appending(path: ".config/Ryujinx/Config.json")
+        case .linux, .android: home.appending(path: ".config/Ryujinx/Config.json")
         case .windows: home.appending(path: "AppData/Roaming/Ryujinx/Config.json")
         }
     }

@@ -11,7 +11,7 @@ public enum PCApps {
     /// `executable` is the program's full path (an AppImage, or an .exe).
     public static func isRunning(_ executable: URL, platform: Platform, runner: any CommandRunner = ProcessRunner()) -> Bool {
         switch platform {
-        case .macos:
+        case .macos, .android:
             return false
         case .windows:
             guard let tasklist = Tools.find("tasklist.exe", "tasklist") else { return false }
