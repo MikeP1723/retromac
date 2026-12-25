@@ -4,19 +4,19 @@ import Testing
 @testable import RetromacCore
 
 /// Serves a GitHub "latest release" response whose only asset is `manifest` (if given).
-func serveRelease(tag: String = "v0.2.0", manifest: Manifest?) throws -> URL {
-    try serveRelease(tag: tag, manifestJSON: manifest.map { try JSONEncoder().encode($0) })
+func serveRelease(tag: String = "v0.2.0", manifest: Manifest?, assetName: String = "manifest.json") throws -> URL {
+    try serveRelease(tag: tag, manifestJSON: manifest.map { try JSONEncoder().encode($0) }, assetName: assetName)
 }
-func serveRelease(tag: String = "v0.2.0", manifestJSON: Data?) throws -> URL {
+func serveRelease(tag: String = "v0.2.0", manifestJSON: Data?, assetName: String = "manifest.json") throws -> URL {
     let dir = try makeTempDir()
     let base = URL(string: "https://api.github.com/repos/test-\(UUID().uuidString)/retromac")!
     var assets: [[String: String]] = []
     if let manifestJSON {
-        let file = dir.appending(path: "manifest.json")
+        let file = dir.appending(path: assetName)
         try manifestJSON.write(to: file)
-        let url = URL(string: "https://github.com/test/retromac/releases/download/\(tag)/manifest.json?\(UUID().uuidString)")!
+        let url = URL(string: "https://github.com/test/retromac/releases/download/\(tag)/\(assetName)?\(UUID().uuidString)")!
         host.serve(file, at: url)
-        assets.append(["name": "manifest.json", "browser_download_url": url.absoluteString])
+        assets.append(["name": assetName, "browser_download_url": url.absoluteString])
     }
     let release = dir.appending(path: "latest.json")
     try JSONSerialization.data(withJSONObject: ["tag_name": tag, "assets": assets]).write(to: release)

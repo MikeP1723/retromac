@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import CryptoKit
 import Foundation
 
 public struct Sniffed: Equatable, Sendable {
@@ -82,7 +81,7 @@ public enum RomSniffer {
     }
 
     static func sha1(_ data: Data) -> String {
-        Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        Hash.sha1Hex(data)
     }
 
     /// Printable ASCII from a fixed-width header field; nil when blank.

@@ -46,3 +46,46 @@ import Testing
     #expect(!m.defaultSystems(osMajor: 27).contains(.ps2))
     #expect(m.defaultSystems(osMajor: 27) == m.installableSystems(osMajor: 27).filter { $0 != .ps2 })
 }
+
+@Test(arguments: [Platform.linux, .windows]) func pcManifestsAreCompliant(platform: Platform) throws {
+    let m = try Manifest.bundled(platform: platform)
+    #expect(ManifestPolicy.violations(m, platform: platform) == [])
+    #expect(m.apps.allSatisfy { !$0.rosetta && $0.arch == .x86_64 })
+    #expect(m.cores.map(\.system) == [.nes, .snes, .genesis, .n64, .psx, .saturn])
+    #expect(m.cores.allSatisfy { $0.file.hasSuffix("." + platform.coreExtension) && $0.url.path.contains("/\(platform.rawValue)/x86_64/") })
+    // Dolphin has no official Linux AppImage yet, so GameCube and Wii are Windows-only for now.
+    let standalone: [SystemID] = platform == .windows ? [.gc, .wii, .xbox, .ps2] : [.xbox, .ps2]
+    #expect(Set(m.apps.flatMap { $0.systems ?? [] }) == Set(standalone))
+    // Every app's install name is the one Paths expects.
+    let paths = Paths(home: URL(filePath: "/home/u"), platform: platform)
+    for app in m.apps { #expect(paths.installed(appID: app.id).lastPathComponent == app.appName, "\(app.id)") }
+}
+
+@Test func retroPCKeepsItsFilesInItsOwnFolder() {
+    let linux = Paths(home: URL(filePath: "/home/u"), platform: .linux)
+    #expect(linux.root.path == "/home/u/.local/share/retropc")
+    #expect(linux.retroarchExecutable.path == "/home/u/.local/share/retropc/Apps/RetroArch.AppImage")
+    #expect(linux.retroarchConfig.path == "/home/u/.local/share/retropc/RetroArch/retroarch.cfg")
+    #expect(linux.retroarchCores.path == "/home/u/.local/share/retropc/RetroArch/cores")
+    #expect(linux.xemuConfig.path == "/home/u/.local/share/xemu/xemu/xemu.toml")
+    let windows = Paths(home: URL(filePath: "/Users/u"), platform: .windows)
+    #expect(windows.root.path == "/Users/u/AppData/Local/RetroPC")
+    #expect(windows.retroarchExecutable.path == "/Users/u/AppData/Local/RetroPC/Apps/RetroArch/retroarch.exe")
+    #expect(windows.dolphinConfig.path == "/Users/u/AppData/Local/RetroPC/Dolphin/Config")
+    // The Mac's layout is what it always was.
+    let mac = Paths(home: URL(filePath: "/Users/u"))
+    #expect(mac.root.path == "/Users/u/Library/Application Support/retromac")
+    #expect(mac.retroarchConfig.path == "/Users/u/Library/Application Support/RetroArch/config/retroarch.cfg")
+    #expect(mac.installed(appID: "pcsx2").lastPathComponent == "PCSX2.app")
+}
+
+@Test func retroPCStartsRetroArchWithItsOwnConfig() throws {
+    let paths = Paths(home: URL(filePath: "/home/u"), platform: .linux)
+    let m = try Manifest.bundled(platform: .linux)
+    let xml = ESDESystems.xml(for: [.nes], manifest: m, library: URL(filePath: "/games"), paths: paths)
+    #expect(xml.contains("%EMULATOR_RETROARCH% --config &quot;/home/u/.local/share/retropc/RetroArch/retroarch.cfg&quot; -L %CORE_RETROARCH%/mesen_libretro.so %ROM%"))
+    #expect(ESDESystems.findRules(paths: paths).contains("<entry>/home/u/.local/share/retropc/Apps/RetroArch.AppImage</entry>"))
+    // The Mac's command is untouched.
+    let mac = ESDESystems.xml(for: [.nes], manifest: try .bundled(), library: URL(filePath: "/games"))
+    #expect(mac.contains("<command label=\"Mesen\">%EMULATOR_RETROARCH% -L %CORE_RETROARCH%/mesen_libretro.dylib %ROM%</command>"))
+}

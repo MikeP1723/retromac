@@ -47,7 +47,11 @@ public enum RetroArchDocuments {
     /// A placeholder whose contents are only in iCloud (Desktop & Documents sync); moving it out of the
     /// synced folder isn't safe, so it stays.
     private static func isEvicted(_ url: URL) -> Bool {
+        #if canImport(Darwin)
         var info = stat()
         return lstat(url.path, &info) == 0 && info.st_flags & UInt32(SF_DATALESS) != 0
+        #else
+        return false
+        #endif
     }
 }

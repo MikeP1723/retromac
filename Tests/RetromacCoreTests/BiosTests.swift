@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import CryptoKit
 import Foundation
 import Testing
 @testable import RetromacCore
@@ -10,7 +9,7 @@ private func fakeBios(seed: UInt8) -> Data {
 }
 
 private func md5(_ data: Data) -> String {
-    Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    Hash.md5Hex(data)
 }
 
 private let saturnUS = BiosFile(system: .saturn, fileName: "mpr-17933.bin", region: "USA/Europe", md5: md5(fakeBios(seed: 1)))
@@ -40,7 +39,7 @@ extension ImportRig {
     try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
     try fakeBios(seed: 1).write(to: src.appending(path: "saturn bios.bin"))
     let zip = rig.drops.appending(path: "bios.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", src.path, "saturn bios.bin"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", src.path, "saturn bios.bin"])
     let (_, candidates) = try rig.biosImporter(rig.biosDir).analyze([zip])
     #expect(candidates.map(\.status) == [.bios(.saturn, region: "USA/Europe")])
 }

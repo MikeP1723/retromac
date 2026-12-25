@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+#if canImport(Security)
 import Security
+#endif
 
 public enum ConsoleAgentError: Error, Equatable {
     /// The LaunchAgent stores retromac's path; anywhere but an Applications folder it may not survive.
     case notInApplications
+}
+
+/// The numeric user ID launchd addresses the session by; Windows has none (and no launchd).
+public func currentUserID() -> UInt32 {
+    #if os(Windows)
+    0
+    #else
+    getuid()
+    #endif
 }
 
 /// The per-user LaunchAgent that runs `retromac-console` at login while console mode is on.
@@ -15,9 +26,9 @@ public struct ConsoleAgent {
     let paths: Paths
     let appBundle: URL
     let runner: any CommandRunner
-    let uid: uid_t
+    let uid: UInt32
 
-    public init(paths: Paths, appBundle: URL, runner: any CommandRunner, uid: uid_t = getuid()) {
+    public init(paths: Paths, appBundle: URL, runner: any CommandRunner, uid: UInt32 = currentUserID()) {
         self.paths = paths
         self.appBundle = appBundle
         self.runner = runner
@@ -88,6 +99,7 @@ public enum ConsoleLogin {
     /// This login: boot time plus the audit session ID. Session IDs restart from the same counter on
     /// every boot, so the ID alone can repeat across a reboot and a login would look like a restart.
     public static func current() -> String? {
+        #if canImport(Security)
         var id = SecuritySessionId()
         var attributes = SessionAttributeBits()
         // SecuritySessionId(-1) is callerSecuritySession, which Swift doesn't import.
@@ -95,6 +107,14 @@ public enum ConsoleLogin {
         var boot = timeval(), size = MemoryLayout<timeval>.size
         guard sysctlbyname("kern.boottime", &boot, &size, nil, 0) == 0 else { return nil }
         return "\(boot.tv_sec)-\(id)"
+        #elseif os(Linux)
+        // The kernel's per-boot ID plus the login session systemd-logind assigned.
+        guard let boot = try? String(contentsOfFile: "/proc/sys/kernel/random/boot_id", encoding: .utf8) else { return nil }
+        let session = ProcessInfo.processInfo.environment["XDG_SESSION_ID"] ?? "0"
+        return "\(boot.trimmingCharacters(in: .whitespacesAndNewlines))-\(session)"
+        #else
+        return nil
+        #endif
     }
 
     /// True the first time it's called for `login`; older logins' markers are removed.

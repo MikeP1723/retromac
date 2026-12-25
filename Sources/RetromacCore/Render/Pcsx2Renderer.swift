@@ -26,8 +26,8 @@ public enum Pcsx2Renderer {
             "UI": ["SettingsVersion": "1", "SetupWizardIncomplete": "false", "StartFullscreen": "true", "ConfirmShutdown": "false"],
             "GameList": ["RecursivePaths": p.libraryRoot.appending(path: SystemID.ps2.rawValue).path],
             "Folders": ["Bios": paths.ps2Bios.path],
-            // Metal (GSRendererType 17): not Vulkan, which on macOS is MoltenVK.
-            "EmuCore/GS": ["Renderer": "17"],
+            // Metal (GSRendererType 17) on the Mac: not Vulkan, which on macOS is MoltenVK. Elsewhere -1, PCSX2's own pick.
+            "EmuCore/GS": ["Renderer": paths.platform == .macos ? "17" : "-1"],
             "Pad1": p.swapsFaceButtons ? pad.mapValues { swappedFaces[$0] ?? $0 } : pad,
             // Select+Start, as in RetroArch and Dolphin; with -batch, PCSX2 then exits to ES-DE.
             "Hotkeys": ["ShutdownVM": "SDL-0/Back & SDL-0/Start"],

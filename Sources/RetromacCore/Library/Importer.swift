@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import CryptoKit
 import Foundation
 
 public enum ImportStatus: Equatable, Hashable, Sendable {
@@ -125,7 +124,11 @@ public struct Importer: Sendable {
     }
 
     public static let availableCapacity: @Sendable (URL) -> Int64? = { url in
+        #if canImport(Darwin)
         (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+        #else
+        ((try? FileManager.default.attributesOfFileSystem(forPath: url.path))?[.systemFreeSize] as? NSNumber)?.int64Value
+        #endif
     }
 
     public var unidentifiedDir: URL { libraryRoot.appending(path: "_Unidentified") }
@@ -322,7 +325,7 @@ public struct Importer: Sendable {
         }
         let listing: String
         do {
-            listing = try runner.run("/usr/bin/tar", ["-tvf", archive.path])
+            listing = try Archive(runner: runner).list(archive)
         } catch {
             state.candidates.append(failed(source, "couldn't open archive: \(Self.firstLine(of: error))"))
             return
@@ -374,7 +377,7 @@ public struct Importer: Sendable {
             out = state.session.dir.appending(path: UUID().uuidString)
             do {
                 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-                try runner.run("/usr/bin/tar", ["-xf", archive.path, "-C", out.path] + excluded.flatMap { ["--exclude", $0] })
+                try Archive(runner: runner).extract(archive, to: out, excluding: excluded)
             } catch {
                 state.candidates.append(failed(source, "couldn't open archive: \(Self.firstLine(of: error))"))
                 return
@@ -417,12 +420,36 @@ public struct Importer: Sendable {
             let original = (try? String(contentsOf: file, encoding: .utf8)) ?? (try? String(contentsOf: file, encoding: .isoLatin1)) ?? ""
             // Rewrite each FILE line in order with its new, always-quoted name, keeping the file type.
             var next = names.makeIterator()
-            let sheet = original.components(separatedBy: "\n").map { raw -> String in
-                let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard line.uppercased().hasPrefix("FILE "), let newName = next.next() else { return raw }
-                let type = line.split(separator: " ").last.map(String.init) ?? "BINARY"
-                return "FILE \"\(newName)\" \(type)" + (raw.hasSuffix("\r") ? "\r" : "")
-            }.joined(separator: "\n")
+            // Lines are split exactly as DiscSniffer.cueFiles splits them (any newline character, CRLF being
+            // one), each kept with its own ending. Every FILE line must be one cueFiles checked: a sheet where
+            // the two disagree would carry an unchecked path into the library.
+            var lines: [(text: String, ending: String)] = [("", "")]
+            for character in original {
+                if character.isNewline {
+                    // Only LF and CRLF are written back. Any other line break (a bare CR, VT, FF, NEL, U+2028…)
+                    // becomes LF: a reader that doesn't break lines there would otherwise see several joined into one.
+                    lines[lines.count - 1].ending = character == "\r\n" ? "\r\n" : "\n"
+                    lines.append(("", ""))
+                } else {
+                    lines[lines.count - 1].text.append(character)
+                }
+            }
+            guard lines.filter({ DiscSniffer.isFileLine($0.text) }).count == tracks.count else {
+                state.candidates.append(failed(source, "the .cue has a FILE entry with no track"))
+                return
+            }
+            // The sheet is rebuilt from known commands only; a line that is neither blank nor one of them is left out.
+            let sheet = lines.compactMap { raw -> String? in
+                guard let keyword = DiscSniffer.cueKeyword(raw.text) else { return raw.ending }
+                if DiscSniffer.cuePassThrough.contains(keyword) {
+                    // Kept as written only when short and free of control characters: a reader with a fixed
+                    // line buffer would split a long line, and its tail could then read as a FILE command.
+                    return DiscSniffer.isPlainCueLine(raw.text) ? raw.text + raw.ending : nil
+                }
+                guard keyword == "FILE", let newName = next.next() else { return nil }
+                let type = raw.text.split(whereSeparator: \.isWhitespace).last.map { $0.filter { $0.isLetter || $0.isNumber } } ?? "BINARY"
+                return "FILE \"\(newName)\" \(type.isEmpty ? "BINARY" : type)" + raw.ending
+            }.joined()
             let staged = state.session.dir.appending(path: "\(UUID().uuidString).cue")
             guard (try? sheet.write(to: staged, atomically: true, encoding: .utf8)) != nil else {
                 state.candidates.append(failed(source, "couldn't stage the file"))
@@ -728,6 +755,6 @@ public struct Importer: Sendable {
     }
 
     static func sha1(_ data: Data) -> String {
-        Insecure.SHA1.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        Hash.sha1Hex(data)
     }
 }

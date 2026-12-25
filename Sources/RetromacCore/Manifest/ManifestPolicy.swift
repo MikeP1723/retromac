@@ -19,18 +19,25 @@ public enum LicensePolicy {
 
 public enum ManifestPolicy {
     public static let allowedHosts: Set<String> = ["buildbot.libretro.com", "gitlab.com", "github.com", "dl.dolphin-emu.org", "packages.es-de.org"]
+    /// RetroPC's own name for an installed app may be a file (an AppImage), so dots are fine inside it.
     /// libretro publishes macOS cores only at mutable `latest/` URLs, so these may be unpinned.
     static let unpinnedCoreHost = "buildbot.libretro.com"
     /// retromac only ever updates itself from its own repository's releases.
     static let selfReleasePath = "/MikeP1723/retromac/releases/download/"
 
-    public static func violations(_ m: Manifest) -> [String] {
+    public static func violations(_ m: Manifest, platform: Platform = .macos) -> [String] {
         var out: [String] = []
+        // Rosetta is a Mac matter: on a PC, x86_64 is simply the architecture.
+        let common = { (id: String, license: String, arch: Arch, rosetta: Bool, url: URL) in
+            Self.common(id, license, platform == .macos ? arch : .universal, rosetta, url)
+                + (platform != .macos && rosetta ? ["\(id): rosetta applies only to the Mac"] : [])
+        }
         for app in m.apps {
             out += common(app.id, app.license, app.arch, app.rosetta, app.url)
             if !isSHA256(app.sha256) { out.append("\(app.id): sha256 must be 64 lowercase hex chars") }
             out += transport(app.id, app.url)
             out += unsafe(app.id, ["id": app.id, "appName": app.appName])
+            if let name = app.archiveAppName { out += unsafe(app.id, ["archiveAppName": name]) }
         }
         for core in m.cores {
             out += common(core.id, core.license, core.arch, core.rosetta, core.url)
@@ -47,6 +54,12 @@ public enum ManifestPolicy {
             if !isSHA256(asset.sha256) { out.append("\(asset.id): sha256 must be 64 lowercase hex chars") }
             out += transport(asset.id, asset.url)
             out += unsafe(asset.id, ["id": asset.id, "fileName": asset.fileName])
+        }
+        for tool in m.tools ?? [] {
+            out += common(tool.id, tool.license, .universal, false, tool.url)
+            if !isSHA256(tool.sha256) { out.append("\(tool.id): sha256 must be 64 lowercase hex chars") }
+            out += transport(tool.id, tool.url)
+            out += unsafe(tool.id, ["id": tool.id, "fileName": tool.fileName])
         }
         if let app = m.retromac {
             if !isSHA256(app.sha256) { out.append("retromac: sha256 must be 64 lowercase hex chars") }

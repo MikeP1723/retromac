@@ -35,7 +35,7 @@ final class ProgressLog: @unchecked Sendable {
     _ = try isoImage(src.appending(path: "Track 1.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
     try write("FILE \"Track 1.bin\" BINARY\n  TRACK 01 MODE2/2352\n", to: src.appending(path: "Game.cue"))
     let zip = rig.drops.appending(path: "game.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", src.path, "Game.cue", "Track 1.bin"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", src.path, "Game.cue", "Track 1.bin"])
     let iso = try gcmImage(rig.drops.appending(path: "Zelda.iso"), id: "GZLE", wii: false, size: 8 << 20)
     let (_, candidates) = try rig.importer.analyze([zip, iso])
     #expect(Importer.summarize(candidates).bytesToCopy == 8 << 20)

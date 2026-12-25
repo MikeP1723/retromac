@@ -65,9 +65,9 @@ public enum DiscSniffer {
         var pending: String?
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.uppercased().hasPrefix("FILE ") {
+            if isFileLine(line) {
                 pending = fileName(inFileLine: line)
-            } else if line.uppercased().hasPrefix("TRACK "), let name = pending {
+            } else if cueKeyword(line) == "TRACK", let name = pending {
                 // Cue sheets made on Windows often differ from the real file name only in case.
                 let actual = onDisk.first { $0.caseInsensitiveCompare(name) == .orderedSame } ?? name
                 files.append((folder.appending(path: actual), name, line.uppercased().contains("MODE")))
@@ -77,10 +77,35 @@ public enum DiscSniffer {
         return files
     }
 
+    /// A cue sheet line's command: its first word, upper-cased, without a byte-order mark; nil for a blank
+    /// line. The sniffer and the importer's rewriter both read lines through this, so they can't disagree
+    /// about which lines carry a path.
+    static func cueKeyword(_ line: String) -> String? {
+        let scalars = line.unicodeScalars.drop { $0 == "\u{FEFF}" || $0.properties.isWhitespace }
+        let word = String(String.UnicodeScalarView(scalars.prefix { !$0.properties.isWhitespace }))
+        return word.isEmpty ? nil : word.uppercased()
+    }
+
+    static func isFileLine(_ line: String) -> Bool { cueKeyword(line) == "FILE" }
+
+    /// Short enough for any reader's line buffer, and nothing in it but printable text and tabs.
+    static func isPlainCueLine(_ line: String) -> Bool {
+        line.utf8.count <= 200 && line.unicodeScalars.allSatisfy { scalar in
+            scalar == "\t" || scalar == "\u{FEFF}" || !(scalar.properties.generalCategory == .control || scalar.properties.generalCategory == .format
+                || scalar.properties.generalCategory == .lineSeparator || scalar.properties.generalCategory == .paragraphSeparator)
+        }
+    }
+
+    /// Commands the rewritten sheet keeps as written. None of them names a file: FILE is rewritten with a
+    /// checked name, and CDTEXTFILE (a path no emulator here needs) and anything unrecognised are dropped.
+    static let cuePassThrough: Set<String> = [
+        "TRACK", "INDEX", "PREGAP", "POSTGAP", "FLAGS", "REM", "CATALOG", "ISRC", "TITLE", "PERFORMER", "SONGWRITER",
+    ]
+
     /// `FILE "name with spaces.bin" BINARY` or the unquoted `FILE name.bin BINARY`.
     static func fileName(inFileLine line: String) -> String? {
         if let match = line.firstMatch(of: /"([^"]+)"/) { return String(match.1) }
-        let words = line.split(separator: " ", omittingEmptySubsequences: true)
+        let words = line.split(omittingEmptySubsequences: true, whereSeparator: \.isWhitespace)
         guard words.count >= 3 else { return nil }
         return words.dropFirst().dropLast().joined(separator: " ")
     }

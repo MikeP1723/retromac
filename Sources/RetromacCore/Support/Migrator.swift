@@ -218,7 +218,11 @@ public struct Migrator: Sendable {
         let volume = { (url: URL) -> String? in
             var probe = url
             while !fm.fileExists(atPath: probe.path), probe.pathComponents.count > 1 { probe.deleteLastPathComponent() }
+            #if canImport(Darwin)
             return (try? probe.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier).map { "\($0)" }
+            #else
+            return ((try? fm.attributesOfItem(atPath: probe.path))?[.systemNumber] as? NSNumber).map { "\($0)" }
+            #endif
         }
         return volume(a) != nil && volume(a) == volume(b)
     }

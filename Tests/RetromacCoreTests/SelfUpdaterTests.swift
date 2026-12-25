@@ -7,9 +7,10 @@ import Testing
 func selfRelease(bundleID: String = "petersoft.retromac", version: String = "0.2.0") throws -> (SelfEntry, URL) {
     let dir = try makeTempDir()
     let app = dir.appending(path: "src/retromac.app")
-    let plist: NSDictionary = ["CFBundleIdentifier": bundleID, "CFBundleShortVersionString": version]
+    let plist = ["CFBundleIdentifier": bundleID, "CFBundleShortVersionString": version]
     try FileManager.default.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
-    try plist.write(to: app.appending(path: "Contents/Info.plist"))
+    try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        .write(to: app.appending(path: "Contents/Info.plist"))
     let zip = dir.appending(path: "retromac.zip")
     try ProcessRunner().run("/usr/bin/ditto", ["-c", "-k", "--keepParent", app.path, zip.path])
     let entry = SelfEntry(version: version, url: host.serve(zip, host: "github.com"), sha256: try SHA256File.hex(of: zip))
@@ -35,7 +36,7 @@ func selfRelease(bundleID: String = "petersoft.retromac", version: String = "0.2
                                         previous: URL(filePath: "/p/retromac.app"))
     #expect(script.contains("'/Apps/My '\\''Stuff'\\''/retromac.app'"))
 }
-@Test func stageVerifiesBundle() async throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func stageVerifiesBundle() async throws {
     let (entry, _) = try selfRelease()
     let staged = try await SelfUpdater.stage(entry, in: try makeTempDir(), downloader: host, runner: ProcessRunner())
     #expect(staged.lastPathComponent == "retromac.app")
@@ -46,14 +47,14 @@ func selfRelease(bundleID: String = "petersoft.retromac", version: String = "0.2
         try await SelfUpdater.stage(other, in: try makeTempDir(), downloader: host, runner: ProcessRunner())
     }
 }
-@Test func stageRejectsVersionMismatch() async throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func stageRejectsVersionMismatch() async throws {
     var (entry, _) = try selfRelease(version: "0.2.0")
     entry.version = "0.3.0"
     await #expect(throws: UpdateError.badSelfBundle("version 0.2.0, expected 0.3.0")) {
         try await SelfUpdater.stage(entry, in: try makeTempDir(), downloader: host, runner: ProcessRunner())
     }
 }
-@Test func stageRejectsBadSha() async throws {
+@Test(.enabled(if: Platform.current == .macos, "a Mac-only install format or tool")) func stageRejectsBadSha() async throws {
     var (entry, _) = try selfRelease()
     entry.sha256 = String(repeating: "0", count: 64)
     await #expect(throws: InstallError.self) {

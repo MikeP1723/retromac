@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import CryptoKit
 import Foundation
 import Testing
 @testable import RetromacCore
@@ -20,7 +19,7 @@ func datXML(header: String, version: String = "20261001-000000", games: [(name: 
 }
 
 func sha1hex(_ data: some DataProtocol) -> String {
-    Insecure.SHA1.hash(data: Data(data)).map { String(format: "%02x", $0) }.joined()
+    Hash.sha1Hex(Data(data))
 }
 
 @Test func parsesNoIntroNES() throws {
@@ -60,7 +59,7 @@ func sha1hex(_ data: some DataProtocol) -> String {
     try datXML(header: "Nintendo - Nintendo Entertainment System (Headerless)",
                games: [("Alpha (USA)", "aa11"), ("Beta (Japan)", "bb22")]).write(to: staging.appending(path: "Nintendo NES.dat"))
     let zip = home.appending(path: "dats.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", staging.path, "Nintendo NES.dat"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", staging.path, "Nintendo NES.dat"])
     let imported = try store.importDats([zip], runner: ProcessRunner())
     #expect(imported.compactMap(\.imported).map(\.system) == [.nes])
     #expect(store.load()[.nes]?.entries.count == 2)
@@ -82,7 +81,7 @@ func sha1hex(_ data: some DataProtocol) -> String {
     try put("Nintendo - Super Nintendo Entertainment System.dat", "Nintendo - Super Nintendo Entertainment System", [])
     try put("__MACOSX/._Nintendo - Nintendo Entertainment System (Headerless).dat", "junk", [])
     let zip = home.appending(path: "pack.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", staging.path, "."])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", staging.path, "."])
 
     let store = DatStore(paths: Paths(home: home))
     let outcomes = try store.importDats([zip], runner: ProcessRunner())

@@ -10,13 +10,14 @@ private func object(_ json: String?) throws -> [String: Any] {
 
 @Test func ownedKeysAreSetAndOthersKept() throws {
     let input = #"{"version":70,"show_confirm_exit":true,"update_checker_type":"PromptAtStartup","game_dirs":[],"docked_mode":true,"input_config":[{"id":"0-x"}],"res_scale":1}"#
-    let out = try object(RyubingConfig.merge(existing: input, gameDir: "/lib/switch", replacing: nil))
+    let merged = try #require(RyubingConfig.merge(existing: input, gameDir: "/lib/switch", replacing: nil))
+    let out = try object(merged)
     #expect(out["show_confirm_exit"] as? Bool == false)
     #expect(out["update_checker_type"] as? String == "Off")
     #expect(out["game_dirs"] as? [String] == ["/lib/switch"])
     #expect(out["docked_mode"] as? Bool == true)
     #expect(out["input_config"] as? [[String: String]] == [["id": "0-x"]])
-    #expect((out["res_scale"] as? NSNumber).map { String(cString: $0.objCType) } == "q")  // still an integer
+    #expect(merged.contains(/"res_scale" : 1\s*[,}]/))  // still an integer, not 1.0
     #expect(out["res_scale"] as? Int == 1 && out["version"] as? Int == 70)
 }
 

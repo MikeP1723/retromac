@@ -1,0 +1,132 @@
+name: RetroPC
+# Builds RetroPC's Linux AppImage and Windows installer. Nothing is published: the packages are kept as
+# workflow artifacts for trying out.
+on:
+  push:
+    branches: [pc-core]
+    paths: ['pc/**', 'Sources/RetromacCore/**', 'Sources/retropc-core/**', 'Package.swift', '.github/workflows/pc.yml']
+  workflow_dispatch:
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    # The oldest Ubuntu still supported, so the build runs on the distributions people have.
+    container: swift:jammy
+    env:
+      # No FUSE in the container: the AppImage tools unpack themselves instead.
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: What the window toolkit needs
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file xdg-utils \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libarchive-tools ca-certificates
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the core
+        run: |
+          swift build -c release --product retropc-core --static-swift-stdlib
+          mkdir -p pc/src-tauri/binaries
+          cp .build/release/retropc-core pc/src-tauri/binaries/retropc-core-x86_64-unknown-linux-gnu
+      - name: Build the app
+        working-directory: pc
+        run: |
+          npm ci
+          npm test
+          npx tauri build --bundles appimage
+      - name: The packaged core starts and finds its files
+        run: |
+          cd pc/src-tauri/target/release/bundle/appimage
+          ./*.AppImage --appimage-extract >/dev/null
+          find squashfs-root -name 'linux-manifest.json' -o -name 'retropc-core'
+          reply="$( (echo '{"id":1,"method":"state"}'; sleep 2) | HOME="$(mktemp -d)" squashfs-root/usr/bin/retropc-core)"
+          echo "$reply"
+          echo "$reply" | grep -q '"product":"RetroPC"'
+      - name: The window opens and reaches its core
+        # A picture of the app on a virtual screen, kept with the build: the setup screen only draws its
+        # list of consoles once the page has started the core and had an answer from it.
+        run: |
+          apt-get install -y --no-install-recommends xvfb imagemagick dbus-x11 fonts-dejavu-core
+          export HOME="$(mktemp -d)" WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+          xvfb-run -a -s '-screen 0 1280x1000x24' sh -c '
+            pc/src-tauri/target/release/bundle/appimage/squashfs-root/AppRun > app.log 2>&1 &
+            sleep 25
+            import -window root window.png
+          '
+          cat app.log || true
+          ls -la window.png "$HOME/.local/share/retropc" || true
+          test -f "$HOME/.local/share/retropc/profile.json"
+      - name: A real install, then RetroArch runs
+        run: |
+          # What any desktop has and this bare container doesn't.
+          apt-get install -y --no-install-recommends libasound2 libpulse0 libgl1 libegl1 libxkbcommon0 libudev1
+          export HOME="$(mktemp -d)"
+          core=pc/src-tauri/target/release/bundle/appimage/squashfs-root/usr/bin/retropc-core
+          (echo '{"id":1,"method":"setProfile","params":{"systems":["nes"],"look":"crt"}}'; sleep 2; echo '{"id":2,"method":"install"}'; sleep 120) | "$core" | cut -c1-300 | tee install.log
+          grep -q '"id":2,"result"' install.log
+          root="$HOME/.local/share/retropc"
+          ls -la "$root/Apps" "$root/RetroArch/cores"
+          "$root/Apps/RetroArch.AppImage" --version
+          cat "$root/ES-DE/custom_systems/es_systems.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RetroPC-linux-window
+          path: window.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RetroPC-linux
+          path: pc/src-tauri/target/release/bundle/appimage/*.AppImage
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the core
+        shell: pwsh
+        run: |
+          # Not --static-swift-stdlib: the Windows toolchain has no static curl or xml2 for Foundation.
+          # The Swift runtime's DLLs go into the installer beside the program instead.
+          swift build -c release --product retropc-core
+          $bin = swift build -c release --show-bin-path
+          New-Item -ItemType Directory -Force pc/src-tauri/binaries, pc/src-tauri/windows-runtime | Out-Null
+          Copy-Item "$bin/retropc-core.exe" pc/src-tauri/binaries/retropc-core-x86_64-pc-windows-msvc.exe
+          $runtime = Split-Path (Get-Command swiftCore.dll).Source
+          Copy-Item "$runtime/*.dll" pc/src-tauri/windows-runtime/
+          Get-ChildItem pc/src-tauri/windows-runtime | Measure-Object -Property Length -Sum | ForEach-Object { "{0} runtime DLLs, {1:N0} MB" -f $_.Count, ($_.Sum / 1MB) }
+          "CORE=$bin/retropc-core.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: The core starts
+        shell: bash
+        run: |
+          reply="$( (echo '{"id":1,"method":"state"}'; sleep 2) | "$CORE")"
+          echo "$reply"
+          echo "$reply" | grep -q '"product":"RetroPC"'
+      - name: A real install, then RetroArch runs
+        shell: bash
+        run: |
+          (echo '{"id":1,"method":"setProfile","params":{"systems":["nes"],"look":"crt"}}'; sleep 2; echo '{"id":2,"method":"install"}'; sleep 180) | "$CORE" | cut -c1-300 | tee install.log
+          root="$LOCALAPPDATA/RetroPC"
+          ls -la "$root" "$root/Apps" "$root/Apps/RetroArch" "$root/RetroArch" "$root/RetroArch/cores" || true
+          cat "$root/RetroArch/retroarch.cfg" || true
+          cat "$root/ES-DE/custom_systems/es_systems.xml" "$root/ES-DE/custom_systems/es_find_rules.xml" || true
+          grep -q '"id":2,"result"' install.log
+          "$root/Apps/RetroArch/retroarch.exe" --version
+      - name: Build the app
+        working-directory: pc
+        shell: pwsh
+        run: |
+          npm ci
+          npm test
+          npx tauri build --bundles nsis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RetroPC-windows
+          path: pc/src-tauri/target/release/bundle/nsis/*.exe

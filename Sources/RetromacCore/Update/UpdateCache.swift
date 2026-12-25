@@ -9,7 +9,7 @@ public struct UpdateCache {
         public var coreIndex: CoreIndex?
     }
 
-    let url: URL
+    public let url: URL
 
     public init(paths: Paths) {
         url = paths.retromacRoot.appending(path: "update-cache.json")

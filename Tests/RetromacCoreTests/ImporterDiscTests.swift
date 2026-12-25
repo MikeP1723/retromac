@@ -40,7 +40,7 @@ extension ImportRig {
     try write("FILE \"Track 1.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nFILE \"Track 2.bin\" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n",
               to: src.appending(path: "Game (U).cue"))
     let zip = rig.drops.appending(path: "game.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", src.path, "Game (U).cue", "Track 1.bin", "Track 2.bin"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", src.path, "Game (U).cue", "Track 1.bin", "Track 2.bin"])
 
     let (session, candidates) = try rig.importer.analyze([zip])
     #expect(candidates.map(\.status) == [.unverified(.psx)])
@@ -113,7 +113,7 @@ extension ImportRig {
     try write("FILE \"Track 1.bin\" BINARY\n  TRACK 01 MODE2/2352\nFILE \"\(escape)\" BINARY\n  TRACK 02 AUDIO\n",
               to: src.appending(path: "Evil.cue"))
     let zip = rig.drops.appending(path: "evil.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", src.path, "Evil.cue", "Track 1.bin"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", src.path, "Evil.cue", "Track 1.bin"])
     let (session, candidates) = try rig.importer.analyze([zip])
     #expect(candidates.map(\.status) == [.failed("the .cue refers to a file outside its folder: \(escape)")])
     _ = try rig.importer.commit(session, candidates)
@@ -211,7 +211,7 @@ final class CountingRunner: CommandRunner, @unchecked Sendable {
     try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
     try nesROM().write(to: staging.appending(path: "one.nes"))
     let zip = rig.drops.appending(path: "pack.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", staging.path, "one.nes"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", staging.path, "one.nes"])
     let runner = CountingRunner()
     let importer = Importer(libraryRoot: rig.library, dats: DatStore(paths: rig.paths), runner: runner)
     let (session, _) = try importer.analyze([zip])
@@ -226,7 +226,7 @@ final class CountingRunner: CommandRunner, @unchecked Sendable {
     try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
     try nesROM().write(to: staging.appending(path: "one.nes"))
     let zip = rig.drops.appending(path: "pack.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", staging.path, "one.nes"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", staging.path, "one.nes"])
     let importer = Importer(libraryRoot: rig.library, dats: DatStore(paths: rig.paths), runner: ProcessRunner(), freeSpace: { _ in 1024 })
     #expect(try importer.analyze([zip]).1.map(\.status) == [.unidentified(reason: "not enough free disk space to unpack")])
 }
@@ -309,7 +309,7 @@ extension ImportRig {
     let src = rig.dir.appending(path: "zipsrc")
     _ = try magicFile(src.appending(path: "app.wuhb"), Array("WUHB".utf8))
     let zip = rig.drops.appending(path: "homebrew.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", src.path, "app.wuhb"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", src.path, "app.wuhb"])
     let nes = try rig.drop("alpha.nes", nesROM())
 
     let (session, candidates) = try rig.importer.analyze([wux, zip, nes])
@@ -353,7 +353,7 @@ extension ImportRig {
     try write(String(repeating: "y", count: 4096), to: src.appending(path: "Game [ABCD01]x/content/data.bin"))  // a look-alike name stays
     try Data(nesROM()).write(to: src.appending(path: "alpha.nes"))
     let zip = rig.drops.appending(path: "dump.zip")
-    try ProcessRunner().run("/usr/bin/tar", ["-a", "-cf", zip.path, "-C", src.path, "Game [ABCD01]", "Game [ABCD01]x", "alpha.nes"])
+    try ProcessRunner().run(Archive.tar!, ["-a", "-cf", zip.path, "-C", src.path, "Game [ABCD01]", "Game [ABCD01]x", "alpha.nes"])
 
     let (session, candidates) = try rig.importer.analyze([zip])
     #expect(candidates.filter { $0.status == .unsupported(.wiiu) }.map(\.source) == ["dump.zip › Game [ABCD01]"])
@@ -361,4 +361,70 @@ extension ImportRig {
     #expect(candidates.contains { $0.status.system == .nes })
     let unpacked = Importer(libraryRoot: rig.library, dats: DatStore(paths: rig.paths), runner: ProcessRunner()).walk(session.dir).map(\.1)
     #expect(!unpacked.contains { $0.contains("Game [ABCD01]/") })
+}
+@Test func cueFileEntryWithoutATrackIsRefused() throws {
+    // A FILE line the sniffer never checked (no TRACK follows it) must not be copied into the library as written.
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "odd")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    try write("FILE track01.bin BINARY\n  TRACK 01 MODE2/2352\nFILE \"../../outside.bin\" BINARY\n", to: dir.appending(path: "Game (U).cue"))
+    let (_, candidates) = try rig.importer.analyze([dir])
+    #expect(candidates.map(\.status) == [.failed("the .cue has a FILE entry with no track")])
+}
+@Test func cueWithOldMacLineEndingsKeepsEveryLineAndGetsNewlines() throws {
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "cr")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    try write("audio", to: dir.appending(path: "track02.bin"))
+    try write("FILE track01.bin BINARY\r  TRACK 01 MODE2/2352\rFILE track02.bin BINARY\r  TRACK 02 AUDIO\r", to: dir.appending(path: "Game (U).cue"))
+    let (session, candidates) = try rig.importer.analyze([dir])
+    _ = try rig.importer.commit(session, candidates)
+    let cue = try read(rig.library.appending(path: "psx/Game (USA).cue"))
+    #expect(cue == "FILE \"Game (USA) (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\nFILE \"Game (USA) (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n")
+}
+@Test func cueFileLineWithATabIsStillChecked() throws {
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "tab")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    try write("FILE track01.bin BINARY\n  TRACK 01 MODE2/2352\nFILE\t\"../../outside.bin\"\tBINARY\n", to: dir.appending(path: "Game (U).cue"))
+    let (_, candidates) = try rig.importer.analyze([dir])
+    #expect(candidates.map(\.status) == [.failed("the .cue has a FILE entry with no track")])
+}
+@Test func cueLinesThatAreNotKnownCommandsAreLeftOut() throws {
+    // A quoted keyword, CDTEXTFILE and anything else unrecognised never reach the library's copy of the sheet.
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "odd2")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    try write("\u{FEFF}REM made by hand\nCDTEXTFILE \"../../secret.cdt\"\n\"FILE\" \"../../outside.bin\" BINARY\nFILE track01.bin BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nBOGUS ../../x\n",
+              to: dir.appending(path: "Game (U).cue"))
+    let (session, candidates) = try rig.importer.analyze([dir])
+    #expect(candidates.map(\.status) == [.unverified(.psx)])
+    _ = try rig.importer.commit(session, candidates)
+    let cue = try read(rig.library.appending(path: "psx/Game (USA).cue"))
+    // Whether the byte-order mark survives reading the file differs by platform; either way is fine.
+    #expect(cue.replacingOccurrences(of: "\u{FEFF}", with: "") == "REM made by hand\nFILE \"Game (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n")
+}
+@Test func overlongOrControlCharacterCueLinesAreLeftOut() throws {
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "long")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    let long = "REM " + String(repeating: "x", count: 300) + " FILE \"../../outside.bin\" BINARY"
+    try write("\(long)\nREM bell\u{07} FILE ../../x BINARY\nREM fine\nFILE track01.bin BINARY\n  TRACK 01 MODE2/2352\n", to: dir.appending(path: "Game (U).cue"))
+    let (session, candidates) = try rig.importer.analyze([dir])
+    _ = try rig.importer.commit(session, candidates)
+    #expect(try read(rig.library.appending(path: "psx/Game (USA).cue")) == "REM fine\nFILE \"Game (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\n")
+}
+@Test func unusualLineBreaksInACueBecomePlainNewlines() throws {
+    // VT, FF, NEL and U+2028 break lines for Swift but not for most readers; written back as they were,
+    // several short lines would reach such a reader as one long one.
+    let rig = try ImportRig()
+    let dir = rig.drops.appending(path: "breaks")
+    _ = try isoImage(dir.appending(path: "track01.bin"), systemCNF: "BOOT = cdrom:\\SCUS_941.63;1\n", raw: true, size: 1 << 20)
+    let rem = "REM " + String(repeating: "y", count: 150)
+    try write("\(rem)\u{0B}\(rem)\u{0C}\(rem)\u{85}\(rem)\u{2028}\(rem)\rFILE track01.bin BINARY\n  TRACK 01 MODE2/2352\n", to: dir.appending(path: "Game (U).cue"))
+    let (session, candidates) = try rig.importer.analyze([dir])
+    _ = try rig.importer.commit(session, candidates)
+    let cue = try read(rig.library.appending(path: "psx/Game (USA).cue"))
+    #expect(cue == "\(rem)\n\(rem)\n\(rem)\n\(rem)\n\(rem)\nFILE \"Game (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\n")
+    #expect(cue.utf8.split(separator: UInt8(ascii: "\n")).allSatisfy { $0.count <= 200 })
 }

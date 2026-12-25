@@ -5,18 +5,61 @@ import Foundation
 /// and ES-DE's data under one hidden folder, so the only thing a user sees is retromac.app.
 public struct Paths: Sendable {
     public let home: URL
+    /// Whose layout this is. The Mac's by default, so everything written before RetroPC is unchanged;
+    /// RetroPC passes `Platform.current`.
+    public let platform: Platform
     /// Where RetroArch.app and ES-DE.app are installed; retromac's own `Apps` folder by default.
     public let applications: URL
     /// The Mac's own Applications folder, where users install apps retromac doesn't (Ryubing).
     public let systemApplications: URL
 
-    public init(home: URL, applications: URL? = nil, systemApplications: URL? = nil) {
+    public init(home: URL, applications: URL? = nil, systemApplications: URL? = nil, platform: Platform = .macos) {
         self.home = home
-        self.applications = applications ?? home.appending(path: "Library/Application Support/retromac/Apps")
-        self.systemApplications = systemApplications ?? URL(filePath: "/Applications")
+        self.platform = platform
+        self.applications = applications ?? Self.root(home: home, platform: platform).appending(path: "Apps")
+        self.systemApplications = systemApplications ?? {
+            switch platform {
+            case .macos: URL(filePath: "/Applications")
+            case .linux: home.appending(path: "Applications")
+            case .windows: home.appending(path: "AppData/Local/Programs")
+            }
+        }()
     }
 
-    public var root: URL { home.appending(path: "Library/Application Support/retromac") }
+    static func root(home: URL, platform: Platform) -> URL {
+        switch platform {
+        case .macos: home.appending(path: "Library/Application Support/retromac")
+        case .linux: home.appending(path: ".local/share/retropc")
+        case .windows: home.appending(path: "AppData/Local/RetroPC")
+        }
+    }
+
+    public var root: URL { Self.root(home: home, platform: platform) }
+
+    /// Where an installed app's program is, by manifest id. On the Mac it's inside the .app; on Linux the
+    /// app is a single AppImage; on Windows it's an .exe in the app's folder.
+    public func executable(appID: String) -> URL {
+        let relative: String
+        switch (platform, appID) {
+        case (.macos, "retroarch"): relative = "RetroArch.app/Contents/MacOS/RetroArch"
+        case (.macos, "esde"): relative = "ES-DE.app/Contents/MacOS/ES-DE"
+        case (.macos, "dolphin"): relative = "Dolphin.app/Contents/MacOS/Dolphin"
+        case (.macos, "xemu"): relative = "xemu.app/Contents/MacOS/xemu"
+        case (.macos, "pcsx2"): relative = "PCSX2.app/Contents/MacOS/PCSX2"
+        case (.linux, "retroarch"): relative = "RetroArch.AppImage"
+        case (.linux, "esde"): relative = "ES-DE.AppImage"
+        case (.linux, "dolphin"): relative = "Dolphin.AppImage"
+        case (.linux, "xemu"): relative = "xemu.AppImage"
+        case (.linux, "pcsx2"): relative = "PCSX2.AppImage"
+        case (.windows, "retroarch"): relative = "RetroArch/retroarch.exe"
+        case (.windows, "esde"): relative = "ES-DE/ES-DE.exe"
+        case (.windows, "dolphin"): relative = "Dolphin/Dolphin.exe"
+        case (.windows, "xemu"): relative = "xemu/xemu.exe"
+        case (.windows, "pcsx2"): relative = "PCSX2/pcsx2-qt.exe"
+        default: relative = appID
+        }
+        return applications.appending(path: relative)
+    }
     /// Older name for `root`.
     public var retromacRoot: URL { root }
     public var profile: URL { root.appending(path: "profile.json") }
@@ -33,9 +76,22 @@ public struct Paths: Sendable {
     /// The manifest the current install was last updated to.
     public var appliedManifest: URL { root.appending(path: "manifest.json") }
 
-    public var retroarchExecutable: URL { applications.appending(path: "RetroArch.app/Contents/MacOS/RetroArch") }
-    public var retroarchSupport: URL { home.appending(path: "Library/Application Support/RetroArch") }
-    public var retroarchConfig: URL { retroarchSupport.appending(path: "config/retroarch.cfg") }
+    /// What an app is installed as: the .app, the AppImage, or the app's folder.
+    public func installed(appID: String) -> URL {
+        let program = executable(appID: appID).path.dropFirst(applications.path.count).split(separator: "/")
+        return applications.appending(path: String(program.first ?? Substring(appID)))
+    }
+
+    public var retroarchExecutable: URL { executable(appID: "retroarch") }
+    /// RetroArch's data. On the Mac, RetroArch's own default. RetroPC keeps it in its own folder, apart
+    /// from the app (which an update replaces) and from any RetroArch the user already has, and starts
+    /// RetroArch with `--config` pointing here.
+    public var retroarchSupport: URL {
+        platform == .macos ? home.appending(path: "Library/Application Support/RetroArch") : root.appending(path: "RetroArch")
+    }
+    public var retroarchConfig: URL {
+        retroarchSupport.appending(path: platform == .macos ? "config/retroarch.cfg" : "retroarch.cfg")
+    }
     public var retroarchCores: URL { retroarchSupport.appending(path: "cores") }
     /// BIOS files; set explicitly in retroarch.cfg, whose default is each game's own folder.
     public var retroarchSystem: URL { retroarchSupport.appending(path: "system") }
@@ -59,27 +115,71 @@ public struct Paths: Sendable {
     }
 
     /// Dolphin's user folder on macOS (its default; retromac doesn't move it).
-    public var dolphinConfig: URL { home.appending(path: "Library/Application Support/Dolphin/Config") }
+    public var dolphinConfig: URL { dolphinUser.appending(path: "Config") }
+    /// Dolphin's user folder. The Mac's and Linux's are Dolphin's defaults; on Windows, where the default
+    /// is in Documents (which OneDrive may relocate), RetroPC starts Dolphin with `-u` pointing at its own.
+    public var dolphinUser: URL {
+        switch platform {
+        case .macos: home.appending(path: "Library/Application Support/Dolphin")
+        case .linux: home.appending(path: ".config/dolphin-emu")
+        case .windows: root.appending(path: "Dolphin")
+        }
+    }
     /// PCSX2's data folder on macOS (QtHost.cpp MAC_DATA_DIR); settings in inis/PCSX2.ini.
-    public var pcsx2Settings: URL { home.appending(path: "Library/Application Support/PCSX2/inis/PCSX2.ini") }
+    public var pcsx2Settings: URL {
+        switch platform {
+        case .macos: home.appending(path: "Library/Application Support/PCSX2/inis/PCSX2.ini")
+        case .linux: home.appending(path: ".config/PCSX2/inis/PCSX2.ini")
+        case .windows: home.appending(path: "Documents/PCSX2/inis/PCSX2.ini")
+        }
+    }
     /// PS2 BIOS files, apart from RetroArch's own so PCSX2 only scans its own.
     public var ps2Bios: URL { retroarchSystem.appending(path: "pcsx2/bios") }
     /// xemu's own folder (`SDL_GetPrefPath("xemu", "xemu")` is `xemu/xemu` inside it).
-    public var xemuSupport: URL { home.appending(path: "Library/Application Support/xemu") }
+    public var xemuSupport: URL {
+        switch platform {
+        case .macos: home.appending(path: "Library/Application Support/xemu")
+        case .linux: home.appending(path: ".local/share/xemu")
+        case .windows: home.appending(path: "AppData/Roaming/xemu")
+        }
+    }
     /// The emulated Xbox's hard disk; it holds game saves, so it's installed once and never replaced.
     public var xemuHDD: URL { xemuSupport.appending(path: "xbox_hdd.qcow2") }
 
     public var xemuConfig: URL { xemuSupport.appending(path: "xemu/xemu.toml") }
-    public var xemuExecutable: URL { applications.appending(path: "xemu.app/Contents/MacOS/xemu") }
+    public var xemuExecutable: URL { executable(appID: "xemu") }
     /// ES-DE's Xbox command on a network library (see XemuLauncher).
     public var xemuLauncher: URL { root.appending(path: "bin/xemu-launch") }
     /// The one Xbox game copied from a network library; a cache, so macOS may clear it.
-    public var xboxDiscCache: URL { home.appending(path: "Library/Caches/retromac/xbox-disc") }
+    public var xboxDiscCache: URL {
+        switch platform {
+        case .macos: home.appending(path: "Library/Caches/retromac/xbox-disc")
+        case .linux: home.appending(path: ".cache/retropc/xbox-disc")
+        case .windows: root.appending(path: "Cache/xbox-disc")
+        }
+    }
 
     /// Ryubing (Switch), which the user installs themselves; it keeps its macOS name, Ryujinx.
-    public var ryubingApp: URL { systemApplications.appending(path: "Ryujinx.app") }
-    public var ryubingExecutable: URL { ryubingApp.appending(path: "Contents/MacOS/Ryujinx") }
-    public var ryubingConfig: URL { home.appending(path: "Library/Application Support/Ryujinx/Config.json") }
+    public var ryubingApp: URL { systemApplications.appending(path: platform == .macos ? "Ryujinx.app" : "Ryujinx") }
+    public var ryubingExecutable: URL {
+        switch platform {
+        case .macos: ryubingApp.appending(path: "Contents/MacOS/Ryujinx")
+        case .linux: ryubingApp.appending(path: "Ryujinx")
+        case .windows: ryubingApp.appending(path: "Ryujinx.exe")
+        }
+    }
+    public var ryubingConfig: URL {
+        switch platform {
+        case .macos: home.appending(path: "Library/Application Support/Ryujinx/Config.json")
+        case .linux: home.appending(path: ".config/Ryujinx/Config.json")
+        case .windows: home.appending(path: "AppData/Roaming/Ryujinx/Config.json")
+        }
+    }
+
+    /// Where a manifest tool is kept.
+    public func tool(fileName: String) -> URL { root.appending(path: "tools/\(fileName)") }
+    /// 7-Zip's standalone extractor, which only RetroPC on Windows installs.
+    public var sevenZip: URL { tool(fileName: "7zr.exe") }
 
     /// Where a manifest data asset is installed.
     public func assetTarget(_ asset: AssetEntry) -> URL {

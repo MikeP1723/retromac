@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public enum UpdateError: Error, Equatable {
     /// retromac's own entry in the release manifest failed ManifestPolicy; nothing from it is offered.
@@ -39,29 +42,32 @@ public struct ReleaseClient: Sendable {
         let assets: [Asset]
     }
 
-    public func latest() async throws -> LatestRelease {
+    /// A release carries one manifest per platform; one without this platform's has nothing for it.
+    public func latest(platform: Platform = .macos) async throws -> LatestRelease {
         let release = try JSONDecoder().decode(Release.self, from: await fetch(apiBase.appending(path: "releases/latest")))
-        guard let asset = release.assets.first(where: { $0.name == "manifest.json" }) else {
+        guard let asset = release.assets.first(where: { $0.name == Manifest.releaseAssetName(platform: platform) }) else {
             throw UpdateError.noManifestAsset
         }
-        return LatestRelease(tag: release.tag_name, manifest: try Self.vetted(await fetch(asset.browser_download_url)))
+        return LatestRelease(tag: release.tag_name, manifest: try Self.vetted(await fetch(asset.browser_download_url), platform: platform))
     }
 
     /// The release manifest minus any app, core or asset this build can't read or that fails policy,
     /// so one entry in a newer format, or on a host this build doesn't know, doesn't block every
     /// other update. retromac's own entry must pass, or nothing is offered.
-    static func vetted(_ data: Data) throws -> Manifest {
+    static func vetted(_ data: Data, platform: Platform = .macos) throws -> Manifest {
         let raw = try JSONDecoder().decode(RawManifest.self, from: data)
         let empty = Manifest(schemaVersion: raw.schemaVersion, manifestVersion: raw.manifestVersion, minAppVersion: raw.minAppVersion,
                              apps: [], cores: [])
-        func passes(_ entry: Manifest) -> Bool { ManifestPolicy.violations(entry).isEmpty }
+        func passes(_ entry: Manifest) -> Bool { ManifestPolicy.violations(entry, platform: platform).isEmpty }
         var m = empty
         m.retromac = raw.retromac
-        let violations = ManifestPolicy.violations(m)
+        let violations = ManifestPolicy.violations(m, platform: platform)
         guard violations.isEmpty else { throw UpdateError.policy(violations) }
         m.apps = raw.apps.compactMap(\.value).filter { var e = empty; e.apps = [$0]; return passes(e) }
         m.cores = raw.cores.compactMap(\.value).filter { var e = empty; e.cores = [$0]; return passes(e) }
         m.assets = (raw.assets ?? []).compactMap(\.value).filter { var e = empty; e.assets = [$0]; return passes(e) }
+        let tools = (raw.tools ?? []).compactMap(\.value).filter { var e = empty; e.tools = [$0]; return passes(e) }
+        m.tools = tools.isEmpty ? nil : tools
         return m
     }
 
@@ -72,6 +78,7 @@ public struct ReleaseClient: Sendable {
         let apps: [Lenient<AppEntry>]
         let cores: [Lenient<CoreEntry>]
         let assets: [Lenient<AssetEntry>]?
+        let tools: [Lenient<ToolEntry>]?
         let retromac: SelfEntry?
     }
 
@@ -81,8 +88,8 @@ public struct ReleaseClient: Sendable {
         init(from decoder: any Decoder) { value = try? T(from: decoder) }
     }
 
-    public func coreIndex() async throws -> CoreIndex {
-        CoreIndex.parse(String(decoding: try await fetch(CoreIndex.url), as: UTF8.self))
+    public func coreIndex(platform: Platform = .macos) async throws -> CoreIndex {
+        CoreIndex.parse(String(decoding: try await fetch(CoreIndex.url(platform: platform)), as: UTF8.self))
     }
 
     func fetch(_ url: URL) async throws -> Data {

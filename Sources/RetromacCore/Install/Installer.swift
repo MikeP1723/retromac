@@ -78,7 +78,7 @@ public struct Installer: Sendable {
     }
 
     public func install(systems: Set<SystemID>) async throws -> InstallReport {
-        let violations = ManifestPolicy.violations(manifest)
+        let violations = ManifestPolicy.violations(manifest, platform: paths.platform)
         guard violations.isEmpty else { throw InstallError.policy(violations) }
         var state = try InstallState.load(from: paths.state)
         // Anything this installer writes is in the Application Support layout, never a legacy one.
@@ -86,6 +86,8 @@ public struct Installer: Sendable {
         var report = InstallReport()
         let fm = FileManager.default
         removeStaleStaging()
+
+        try await installTools()
 
         for app in manifest.apps where app.systems.map({ !systems.isDisjoint(with: $0) }) ?? true {
             let target = paths.applications.appending(path: app.appName)
@@ -160,7 +162,7 @@ public struct Installer: Sendable {
             try await withTempDir { tmp in
                 let zip = try await fetch(asset.url, id: asset.id, sha256: asset.sha256, into: tmp)
                 let out = tmp.appending(path: "out")
-                try runner.run("/usr/bin/ditto", ["-x", "-k", zip.path, out.path])
+                try Archive(runner: runner).unzip(zip, to: out)
                 guard let file = Self.find(asset.fileName, under: out) else { throw InstallError.fileNotFoundInArchive(asset.fileName) }
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try fm.moveItem(at: file, to: target)
@@ -181,6 +183,10 @@ public struct Installer: Sendable {
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         do {
             try await withTempDir { tmp in
+                if paths.platform != .macos {
+                    try await stagePCApp(app, staging: staging, tmp: tmp)
+                    return
+                }
                 let dmg = try await fetch(app.url, id: app.id, sha256: app.sha256, into: tmp)
                 let path = app.url.path.lowercased()
                 if path.hasSuffix(".zip") || path.hasSuffix(".tar.xz") {
@@ -188,10 +194,10 @@ public struct Installer: Sendable {
                     // at the top level or one folder down; it's installed as appName whatever it's called inside.
                     let out = tmp.appending(path: "out")
                     if path.hasSuffix(".zip") {
-                        try runner.run("/usr/bin/ditto", ["-x", "-k", dmg.path, out.path])
+                        try Archive(runner: runner).unzip(dmg, to: out)
                     } else {
                         try fm.createDirectory(at: out, withIntermediateDirectories: true)
-                        try runner.run("/usr/bin/tar", ["-xJf", dmg.path, "-C", out.path])
+                        try Archive(runner: runner).extract(dmg, to: out)
                     }
                     let name = app.archiveAppName ?? app.appName
                     let source = [out.appending(path: name)]
@@ -202,7 +208,7 @@ public struct Installer: Sendable {
                     guard let found = source.first(where: { fm.fileExists(atPath: $0.path) }) ?? (apps.count == 1 ? apps[0] : nil) else {
                         throw InstallError.appNotFoundInImage(name)
                     }
-                    try runner.run("/usr/bin/ditto", [found.path, staging.appending(path: app.appName).path])
+                    try Archive(runner: runner).copy(found, to: staging.appending(path: app.appName))
                     return
                 }
                 let mount = tmp.appending(path: "mnt")
@@ -218,12 +224,107 @@ public struct Installer: Sendable {
                 }
                 let source = mount.appending(path: app.appName)
                 guard fm.fileExists(atPath: source.path) else { throw InstallError.appNotFoundInImage(app.appName) }
-                try runner.run("/usr/bin/ditto", [source.path, staging.appending(path: app.appName).path])
+                try Archive(runner: runner).copy(source, to: staging.appending(path: app.appName))
             }
             return staging.appending(path: app.appName)
         } catch {
             try? fm.removeItem(at: staging)
             throw error
+        }
+    }
+
+    /// Tools the rest of the install needs, replaced whenever the file isn't the one the manifest pins.
+    func installTools() async throws {
+        let fm = FileManager.default
+        for tool in manifest.tools ?? [] {
+            let target = paths.tool(fileName: tool.fileName)
+            if fm.fileExists(atPath: target.path), (try? SHA256File.hex(of: target)) == tool.sha256 { continue }
+            try await withTempDir { tmp in
+                let download = try await fetch(tool.url, id: tool.id, sha256: tool.sha256, into: tmp)
+                try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                try fm.moveItem(at: download, to: target)
+            }
+        }
+    }
+
+    /// Opens .7z downloads with the manifest's 7-Zip when it's installed, and everything else as before.
+    var archive: Archive {
+        let sevenZip = paths.sevenZip
+        return Archive(runner: runner, sevenZip: FileManager.default.fileExists(atPath: sevenZip.path) ? sevenZip : nil)
+    }
+
+    /// RetroPC's apps: an AppImage (downloaded as one, or inside an archive) or a folder of program files
+    /// (a zip or 7z whose contents are at the top level or in one folder).
+    func stagePCApp(_ app: AppEntry, staging: URL, tmp: URL) async throws {
+        let fm = FileManager.default
+        let download = try await fetch(app.url, id: app.id, sha256: app.sha256, into: tmp)
+        let target = staging.appending(path: app.appName)
+        let isAppImage = { (name: String) in name.lowercased().hasSuffix(".appimage") }
+        if isAppImage(app.url.lastPathComponent) {
+            try fm.moveItem(at: download, to: target)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
+            return
+        }
+        // Under its own extension: bsdtar reads any format, but the unzip and 7z fallbacks choose by name.
+        let archive = tmp.appending(path: "archive." + app.url.pathExtension.lowercased())
+        try fm.moveItem(at: download, to: archive)
+        let out = tmp.appending(path: "out")
+        try fm.createDirectory(at: out, withIntermediateDirectories: true)
+        try self.archive.extract(archive, to: out)
+        let dataRoot: URL
+        if isAppImage(app.appName) {
+            guard let image = Self.find(app.archiveAppName ?? app.appName, under: out) else {
+                throw InstallError.appNotFoundInImage(app.archiveAppName ?? app.appName)
+            }
+            try fm.moveItem(at: image, to: target)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path)
+            dataRoot = out
+        } else {
+            let top = (try? fm.contentsOfDirectory(at: out, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+            let source: URL
+            if let name = app.archiveAppName {
+                source = out.appending(path: name)
+            } else if top.count == 1, (try? top[0].resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                source = top[0]
+            } else {
+                source = out
+            }
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: source.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+                throw InstallError.appNotFoundInImage(app.archiveAppName ?? app.appName)
+            }
+            try fm.moveItem(at: source, to: target)
+            dataRoot = target
+        }
+        if app.id == "retroarch" { try moveRetroArchData(from: dataRoot) }
+    }
+
+    /// RetroArch's shaders, controller profiles and menu assets ship beside the program (Windows) or in a
+    /// portable home folder (Linux). RetroPC keeps RetroArch's data in its own folder, so they move there,
+    /// unless a copy is already in place.
+    static let retroArchDataFolders = ["assets", "autoconfig", "database", "filters", "info", "overlays", "shaders"]
+
+    func moveRetroArchData(from root: URL) throws {
+        let fm = FileManager.default
+        let isFolder = { (url: URL) -> Bool in
+            var isDirectory: ObjCBool = false
+            return fm.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+        }
+        var source: URL?
+        if isFolder(root.appending(path: "autoconfig")) {
+            source = root
+        } else if let walker = fm.enumerator(at: root, includingPropertiesForKeys: nil) {
+            // Linux: <name>.AppImage.home/.config/retroarch, three hidden levels down.
+            while let url = walker.nextObject() as? URL {
+                if url.lastPathComponent == "autoconfig", isFolder(url) { source = url.deletingLastPathComponent(); break }
+            }
+        }
+        guard let source else { return }
+        try fm.createDirectory(at: paths.retroarchSupport, withIntermediateDirectories: true)
+        for name in Self.retroArchDataFolders where isFolder(source.appending(path: name)) {
+            let destination = paths.retroarchSupport.appending(path: name)
+            if !fm.fileExists(atPath: destination.path) { try fm.moveItem(at: source.appending(path: name), to: destination) }
         }
     }
 
@@ -234,7 +335,7 @@ public struct Installer: Sendable {
         try FileManager.default.createDirectory(at: extracted, withIntermediateDirectories: true)
         let archive = try await fetch(core.url, id: core.id, sha256: core.sha256, into: work)
         let sha = try SHA256File.hex(of: archive)
-        try runner.run("/usr/bin/tar", ["-xf", archive.path, "-C", extracted.path])
+        try self.archive.extract(archive, to: extracted)
         guard let found = Self.find(core.file, under: extracted) else {
             throw InstallError.fileNotFoundInArchive(core.file)
         }
@@ -264,11 +365,12 @@ public struct Installer: Sendable {
     /// RetroArch unpacks assets.zip (shaders, controller autoconfig) only on its own first launch,
     /// which is usually the user's first game; unpack it now so that game has both.
     func extractRetroArchAssets() throws {
+        guard paths.platform == .macos else { return }
         let fm = FileManager.default
         let zip = paths.applications.appending(path: "RetroArch.app/Contents/Resources/assets.zip")
         guard fm.fileExists(atPath: zip.path), !fm.fileExists(atPath: paths.retroarchShadersSlang.path) else { return }
         try fm.createDirectory(at: paths.retroarchSupport, withIntermediateDirectories: true)
-        try runner.run("/usr/bin/ditto", ["-x", "-k", zip.path, paths.retroarchSupport.path])
+        try Archive(runner: runner).unzip(zip, to: paths.retroarchSupport)
     }
 
     /// Leftovers from a run that was killed mid-copy.

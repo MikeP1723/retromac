@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// libretro's per-core build list for the arm64 nightly directory.
+/// libretro's per-core build list for a platform's nightly directory.
 public struct CoreIndex: Codable, Equatable, Sendable {
     public struct Entry: Codable, Equatable, Sendable {
         public var date: String
@@ -11,7 +11,16 @@ public struct CoreIndex: Codable, Equatable, Sendable {
 
     public var entries: [String: Entry]
 
-    public static let url = URL(string: "https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/.index-extended")!
+    public static let url = url(platform: .macos)
+
+    public static func url(platform: Platform) -> URL {
+        let folder = switch platform {
+        case .macos: "apple/osx/arm64"
+        case .linux: "linux/x86_64"
+        case .windows: "windows/x86_64"
+        }
+        return URL(string: "https://buildbot.libretro.com/nightly/\(folder)/latest/.index-extended")!
+    }
 
     /// Lines are `<date> <8 hex crc> <archive name>`; anything else is skipped.
     public static func parse(_ text: String) -> CoreIndex {

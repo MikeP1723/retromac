@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import CryptoKit
 import Foundation
 
 /// A console BIOS an emulator looks for in RetroArch's system folder, identified by size and MD5
@@ -53,7 +52,7 @@ public struct BiosFile: Equatable, Hashable, Sendable {
     ]
 
     static func md5(_ data: Data) -> String {
-        Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        Hash.md5Hex(data)
     }
 
     /// The BIOS `file` is, with its bytes, or nil.

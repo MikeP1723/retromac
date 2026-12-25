@@ -37,7 +37,7 @@ public struct DatStore: Sendable {
             if url.pathExtension.lowercased() == "zip" {
                 let out = tmp.appending(path: UUID().uuidString)
                 try fm.createDirectory(at: out, withIntermediateDirectories: true)
-                try runner.run("/usr/bin/tar", ["-xf", url.path, "-C", out.path])
+                try Archive(runner: runner).extract(url, to: out)
                 let walker = fm.enumerator(at: out, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
                 while let file = walker?.nextObject() as? URL {
                     if file.lastPathComponent == "__MACOSX" { walker?.skipDescendants(); continue }
