@@ -72,6 +72,9 @@ public struct Updater: Sendable {
             for s in staged where s.app != nil { try? fm.removeItem(at: s.staged.deletingLastPathComponent()) }
         }
 
+        // A newer manifest may pin a newer extractor, which its downloads are then opened with.
+        try await installer.installTools()
+
         // Stage everything before swapping anything: a bad download leaves the install untouched.
         for update in updates {
             if !update.managed && !adopt.contains(update.id) {
@@ -194,6 +197,6 @@ public struct Updater: Sendable {
 
     func appName(for id: String) -> String? {
         let applied = (try? Data(contentsOf: paths.appliedManifest)).flatMap { try? JSONDecoder().decode(Manifest.self, from: $0) }
-        return (applied ?? (try? Manifest.bundled()))?.apps.first { $0.id == id }?.appName
+        return (applied ?? (try? Manifest.bundled(platform: paths.platform)))?.apps.first { $0.id == id }?.appName
     }
 }

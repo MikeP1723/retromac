@@ -27,6 +27,9 @@ small { display: block; font-size: 13px; }
 .grid.three { grid-template-columns: repeat(3, 1fr); }
 .grid.two { grid-template-columns: repeat(2, 1fr); margin-bottom: 20px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.card.update { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 12px 0; text-align: left; flex-wrap: wrap; }
+.card.update span { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; }
+.card.update .bar { flex: 1 1 100%; }
 .choice { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; cursor: pointer; }
 .choice small { grid-column: 2; }
 .choice.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }

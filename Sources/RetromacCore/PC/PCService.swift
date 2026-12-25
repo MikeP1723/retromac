@@ -20,7 +20,15 @@ public actor PCService {
     let isRunning: @Sendable (URL) -> Bool
     let launch: Launch
     let emit: @Sendable (Data) -> Void
+    let releases: ReleaseClient
+    /// Where the running RetroPC is, when it's an AppImage.
+    let appImage: URL?
+    /// The window's process, which a new RetroPC waits to see closed.
+    let windowPID: Int32
+    let now: @Sendable () -> Date
 
+    private var latest: Manifest?
+    private var coreIndex: CoreIndex?
     private var profile: Profile
     /// What's running ("install", "import"…); one long job at a time.
     private var busy: String?
@@ -30,10 +38,13 @@ public actor PCService {
     struct Failure: Error { let message: String }
 
     public init(paths: Paths, manifest: Manifest, rules: DisplayRules, downloader: any Downloader, runner: any CommandRunner,
-                isRunning: @escaping @Sendable (URL) -> Bool, launch: @escaping Launch, emit: @escaping @Sendable (Data) -> Void) {
+                isRunning: @escaping @Sendable (URL) -> Bool, launch: @escaping Launch, emit: @escaping @Sendable (Data) -> Void,
+                releases: ReleaseClient = ReleaseClient(), appImage: URL? = nil, windowPID: Int32 = 0,
+                now: @escaping @Sendable () -> Date = { Date() }) {
         self.paths = paths; self.manifest = manifest; self.rules = rules
         self.downloader = downloader; self.runner = runner
         self.isRunning = isRunning; self.launch = launch; self.emit = emit
+        self.releases = releases; self.appImage = appImage; self.windowPID = windowPID; self.now = now
         profile = Self.loadProfile(paths, manifest: manifest)
     }
 
@@ -81,6 +92,9 @@ public actor PCService {
         case "commit": return try await exclusively("import") { try await self.commit() }
         case "clearImport": return clearImport()
         case "updateDats": return try await exclusively("dats") { await self.updateDats() }
+        case "checkUpdates": return await checkUpdates(force: params["force"] as? Bool ?? false)
+        case "applyUpdates": return try await exclusively("update") { try await self.applyUpdates() }
+        case "updateApp": return try await exclusively("update") { try await self.updateApp() }
         default: throw Failure(message: "RetroPC doesn't know how to \(method).")
         }
     }
@@ -206,9 +220,7 @@ public actor PCService {
         report.warnings.forEach { log("Note: \($0)") }
 
         let files = ProfileRenderer.render(profile, manifest: manifest, rules: rules, paths: paths)
-        let running: @Sendable (String) -> Bool = { [isRunning, manifest, paths] appName in
-            manifest.apps.first { $0.appName == appName }.map { isRunning(paths.executable(appID: $0.id)) } ?? false
-        }
+        let running = runningByName(manifest)
         do {
             let applied = try Applier(paths: paths, apps: Applier.blockingApps(manifest: manifest, profile: profile), isRunning: running).apply(files)
             log("Wrote \(applied.written.count) settings files.")
@@ -218,6 +230,13 @@ public actor PCService {
         if !profile.isLibraryReadOnly { DiscSets.organizeLibrary(profile.libraryRoot) }
         log("Done.")
         return [:]
+    }
+
+    /// Whether an app, named as the manifest installs it, is open.
+    private func runningByName(_ manifest: Manifest) -> @Sendable (String) -> Bool {
+        { [isRunning, paths] appName in
+            manifest.apps.first { $0.appName == appName }.map { isRunning(paths.executable(appID: $0.id)) } ?? false
+        }
     }
 
     func play() throws -> [String: Any] {
@@ -316,6 +335,105 @@ public actor PCService {
         let results = await DatUpdater.update(store: DatStore(paths: paths), downloader: downloader, runner: runner)
         let failed = results.filter { if case .failure = $0.1 { true } else { false } }.map { $0.0.displayName }
         return ["updated": results.count - failed.count, "failed": failed]
+    }
+
+    // MARK: - Updates
+
+    static let checkInterval: TimeInterval = 24 * 60 * 60
+
+    /// What's newer than what's installed. Asks the network at most once a day unless forced; in between,
+    /// and when the network fails, it answers from the last check.
+    func checkUpdates(force: Bool) async -> [String: Any] {
+        let cache = UpdateCache(paths: paths)
+        let checked = (try? FileManager.default.attributesOfItem(atPath: cache.url.path))?[.modificationDate] as? Date
+        if !force, let checked, now().timeIntervalSince(checked) < Self.checkInterval, let cached = cache.load() {
+            latest = cached.manifest
+            coreIndex = cached.coreIndex
+            return updates()
+        }
+        do {
+            let release = try await releases.latest(platform: paths.platform)
+            latest = release.manifest
+            coreIndex = try? await releases.coreIndex(platform: paths.platform)
+            try? cache.save(manifest: release.manifest, coreIndex: coreIndex)
+        } catch {
+            // No release for this platform yet, or no network: nothing new to offer, and nothing to say.
+            if latest == nil, let cached = cache.load() {
+                latest = cached.manifest
+                coreIndex = cached.coreIndex
+            }
+        }
+        return updates()
+    }
+
+    private func plan() -> UpdatePlan? {
+        guard let latest, let state = try? InstallState.load(from: paths.state) else { return nil }
+        let applied = (try? Data(contentsOf: paths.appliedManifest)).flatMap { try? JSONDecoder().decode(Manifest.self, from: $0) }
+        return UpdatePlanner.plan(state: state, applied: applied ?? manifest, latest: latest, coreIndex: coreIndex, appVersion: RetroPC.version)
+    }
+
+    /// What `plan` offers, in the window's words. Only what RetroPC installed itself is offered.
+    private func updates() -> [String: Any] {
+        let plan = plan()
+        let items = (plan?.updates ?? []).filter(\.managed).map { update -> [String: Any] in
+            let name: String
+            switch update.kind {
+            case .app: name = latest?.apps.first { $0.id == update.id }.map { Self.friendly($0.appName) } ?? update.id
+            case .core: name = latest?.cores.first { $0.id == update.id }.map { "\($0.system.displayName) emulator" } ?? update.id
+            }
+            return ["id": update.id, "name": name, "installed": update.installed, "available": update.available]
+        }
+        return ["updates": items,
+                "app": plan?.retromacUpdate.map { ["version": $0.version] as [String: Any] } ?? NSNull(),
+                // The newest emulators need a newer RetroPC first.
+                "needsNewerApp": plan?.blockedByMinAppVersion != nil]
+    }
+
+    func applyUpdates() async throws -> [String: Any] {
+        guard let latest, let plan = plan() else { throw Failure(message: "Check for updates first.") }
+        let chosen = plan.updates.filter(\.managed)
+        guard !chosen.isEmpty else { return updates().merging(["updated": 0, "failed": [String]()]) { $1 } }
+        log("Downloading updates… this can take a few minutes.")
+        let running = runningByName(latest)
+        let apps = latest.apps.map(\.appName)
+        let updater = Updater(paths: paths,
+                              installer: Installer(manifest: latest, paths: paths, downloader: downloader, runner: runner),
+                              applier: Applier(paths: paths, apps: apps, isRunning: running), apps: apps, isRunning: running)
+        do {
+            let report = try await updater.apply(chosen, adopt: [], latest: latest, profile: profile, rules: rules)
+            report.updated.forEach { log("Updated \($0)") }
+            report.failed.forEach { log("Couldn't update \($0)") }
+            log("Done.")
+            return updates().merging(["updated": report.updated.count, "failed": report.failed.map { String($0.prefix { $0 != ":" }) }]) { $1 }
+        } catch UpdateError.appRunning(let app), ApplyError.appRunning(let app) {
+            throw Failure(message: "Close \(Self.friendly(app)), then try again.")
+        }
+    }
+
+    /// Replaces RetroPC with the newest build. The reply tells the window to close; the new one opens after.
+    func updateApp() async throws -> [String: Any] {
+        guard let entry = plan()?.retromacUpdate else { throw Failure(message: "RetroPC is already up to date.") }
+        if let reason = PCSelfUpdater.cannotReplace(appImage: appImage, platform: paths.platform) { throw Failure(message: reason) }
+        log("Downloading RetroPC \(entry.version)…")
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appending(path: "retropc-self-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        do {
+            let staged = try await PCSelfUpdater.stage(entry, in: dir, platform: paths.platform, downloader: downloader)
+            if paths.platform == .windows {
+                // The installer outlives this folder's usefulness; Windows clears its temp folder itself.
+                try launch(staged, PCSelfUpdater.installerArguments, [:])
+            } else if let appImage {
+                try PCSelfUpdater.replace(appImage: appImage, with: staged)
+                try? fm.removeItem(at: dir)
+                try launch(URL(filePath: "/bin/sh"), ["-c", PCSelfUpdater.relaunchScript(pid: windowPID, appImage: appImage)], [:])
+            }
+        } catch let error as InstallError {
+            try? fm.removeItem(at: dir)
+            if case .checksumMismatch = error { throw Failure(message: "The download was damaged. Try again later.") }
+            throw error
+        }
+        return ["restart": true]
     }
 
     static func describe(_ error: Error) -> String {

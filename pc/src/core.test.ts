@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { expect, test } from 'vitest'
-import { Core, formatBytes, plural, type CoreEvent, type Transport } from './core'
+import { Core, formatBytes, list, plural, type CoreEvent, type Transport } from './core'
 
 class FakeTransport implements Transport {
   sent: any[] = []
@@ -58,4 +58,11 @@ test('sizes and counts read naturally', () => {
   expect(formatBytes(38.2 * 1024 ** 3)).toBe('38.2 GB')
   expect(plural(1, 'game')).toBe('1 game')
   expect(plural(1190, 'game')).toBe('1,190 games')
+})
+
+test('names are joined the way a sentence would', () => {
+  expect(list([])).toBe('')
+  expect(list(['RetroArch'])).toBe('RetroArch')
+  expect(list(['RetroArch', 'ES-DE'])).toBe('RetroArch and ES-DE')
+  expect(list(['RetroArch', 'ES-DE', 'xemu'])).toBe('RetroArch, ES-DE and xemu')
 })

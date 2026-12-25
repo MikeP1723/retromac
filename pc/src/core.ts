@@ -23,6 +23,8 @@ export type ImportResult = {
   items: ImportItem[]
   summary: { identified: number; unverified: number; unidentified: number; bios: number; duplicates: number; skipped: number; failed: number; bytesToCopy: number; toAdd: number }
 }
+export type UpdateItem = { id: string; name: string; installed: string; available: string }
+export type Updates = { updates: UpdateItem[]; app: { version: string } | null; needsNewerApp: boolean }
 export type CoreEvent = { event: 'log'; text: string } | { event: 'scan'; scanned: number; total: number } | { event: 'fatal'; text: string }
 
 export interface Transport {
@@ -81,6 +83,9 @@ export class Core {
   commit = () => this.call<{ added: number; failed: number }>('commit')
   clearImport = () => this.call<void>('clearImport')
   updateDats = () => this.call<{ updated: number; failed: string[] }>('updateDats')
+  checkUpdates = (force = false) => this.call<Updates>('checkUpdates', { force })
+  applyUpdates = () => this.call<Updates & { updated: number; failed: string[] }>('applyUpdates')
+  updateApp = () => this.call<{ restart: boolean }>('updateApp')
 }
 
 export const inTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -130,6 +135,11 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
   if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(bytes < 10 * 1024 ** 2 ? 1 : 0)} MB`
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`
+}
+
+/// "A", "A and B", "A, B and C".
+export function list(names: string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
 export function plural(count: number, noun: string): string {

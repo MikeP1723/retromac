@@ -15,6 +15,15 @@ let environmentHome = platform == .linux ? ProcessInfo.processInfo.environment["
 let home = option("--home").map { URL(filePath: $0) } ?? environmentHome ?? FileManager.default.homeDirectoryForCurrentUser
 let paths = Paths(home: home, platform: platform)
 
+/// The window that started this process.
+func parentPID() -> Int32 {
+    #if os(Windows)
+    0
+    #else
+    getppid()
+    #endif
+}
+
 let output = NSLock()
 let emit: @Sendable (Data) -> Void = { line in
     output.lock()
@@ -22,10 +31,19 @@ let emit: @Sendable (Data) -> Void = { line in
     FileHandle.standardOutput.write(line + Data([0x0A]))
 }
 
+/// `RETROPC_RELEASE_FIXTURES` rehearses updates against a local fake release (debug builds only).
+var fixtures: (any Downloader)?
+#if DEBUG
+fixtures = ProcessInfo.processInfo.environment["RETROPC_RELEASE_FIXTURES"].map { DirectoryDownloader(root: URL(filePath: $0)) }
+#endif
+
 do {
     let service = PCService(paths: paths, manifest: try Manifest.bundled(platform: platform), rules: try DisplayRules.bundled(),
-                            downloader: URLSessionDownloader(), runner: ProcessRunner(),
-                            isRunning: { PCApps.isRunning($0, platform: platform) }, launch: PCApps.launch, emit: emit)
+                            downloader: fixtures ?? URLSessionDownloader(), runner: ProcessRunner(),
+                            isRunning: { PCApps.isRunning($0, platform: platform) }, launch: PCApps.launch, emit: emit,
+                            releases: fixtures.map { ReleaseClient(downloader: $0) } ?? ReleaseClient(),
+                            appImage: platform == .linux ? ProcessInfo.processInfo.environment["APPIMAGE"].map { URL(filePath: $0) } : nil,
+                            windowPID: parentPID())
     // Each request runs on its own, so "state" still answers while an install is downloading. Detached:
     // a plain Task here would wait for the main thread, which is the one blocked reading stdin.
     while let line = readLine() {

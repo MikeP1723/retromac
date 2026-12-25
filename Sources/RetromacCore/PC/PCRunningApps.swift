@@ -46,12 +46,25 @@ public enum PCApps {
         return hasFuse ? [:] : ["APPIMAGE_EXTRACT_AND_RUN": "1"]
     }
 
+    /// RetroPC on Linux is itself an AppImage, which points library and plugin searches at its own
+    /// files. A program it starts must not inherit that: another AppImage would load RetroPC's libraries.
+    static func withoutAppImage(_ environment: [String: String]) -> [String: String] {
+        guard let appDir = environment["APPDIR"], !appDir.isEmpty else { return environment }
+        var out: [String: String] = [:]
+        for (name, value) in environment where !["APPDIR", "APPIMAGE", "ARGV0", "OWD"].contains(name) {
+            guard value.contains(appDir) else { out[name] = value; continue }
+            let kept = value.split(separator: ":").filter { !$0.hasPrefix(appDir) }
+            if !kept.isEmpty { out[name] = kept.joined(separator: ":") }
+        }
+        return out
+    }
+
     /// Starts `executable` and leaves it running after RetroPC closes.
     public static func launch(_ executable: URL, arguments: [String], environment: [String: String]) throws {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
-        process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
+        process.environment = withoutAppImage(ProcessInfo.processInfo.environment).merging(environment) { $1 }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice

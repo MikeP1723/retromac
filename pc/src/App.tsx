@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { type Core, type ImportResult, type Library, type State, formatBytes, inTauri, plural } from './core'
+import { type Core, type ImportResult, type Library, type State, type Updates, formatBytes, inTauri, list, plural } from './core'
 import { detectScreen, seatFor, seats } from './screen'
 
 const lookNames: Record<string, { label: string; hint: string }> = {
@@ -183,6 +183,84 @@ function Installing({ log, error, retry, back }: { log: string[]; error: string 
   )
 }
 
+/// Newer emulators, and a newer RetroPC, when there are any. Says nothing when there aren't.
+function UpdatesCard({ core, product }: { core: Core; product: string }) {
+  const [found, setFound] = useState<Updates | null>(null)
+  const [working, setWorking] = useState<string | null>(null)
+  const [message, setMessage] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null)
+  useEffect(() => {
+    core.checkUpdates().then(setFound).catch(() => setFound(null))
+  }, [core])
+  useEffect(() => core.onEvent((event) => {
+    if (event.event === 'log') setWorking((current) => (current === null ? null : event.text))
+  }), [core])
+
+  const updateEmulators = async () => {
+    setMessage(null)
+    setWorking('Downloading updates…')
+    try {
+      const done = await core.applyUpdates()
+      setFound(done)
+      setMessage(done.failed.length
+        ? { tone: 'bad', text: `${plural(done.failed.length, 'update')} couldn’t be installed. What you had before still works.` }
+        : { tone: 'good', text: 'Your emulators are up to date.' })
+    } catch (problem) {
+      setMessage({ tone: 'bad', text: (problem as Error).message })
+    } finally {
+      setWorking(null)
+    }
+  }
+
+  const updateApp = async () => {
+    setMessage(null)
+    setWorking(`Downloading ${product}…`)
+    try {
+      const done = await core.updateApp()
+      if (done.restart && inTauri()) {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window')
+        await getCurrentWindow().destroy()
+      }
+    } catch (problem) {
+      setMessage({ tone: 'bad', text: (problem as Error).message })
+    } finally {
+      setWorking(null)
+    }
+  }
+
+  if (working) {
+    return (
+      <div className="card update">
+        <strong>Updating</strong>
+        <small className="muted">{working}</small>
+        <div className="bar"><div /></div>
+      </div>
+    )
+  }
+  return (
+    <>
+      {message && <Notice tone={message.tone} title={message.tone === 'good' ? 'Done' : 'That didn’t work'}>{message.text}</Notice>}
+      {found?.app && (
+        <div className="card update">
+          <span>
+            <strong>{product} {found.app.version} is available</strong>
+            <small className="muted">{product} closes, updates, and opens again.</small>
+          </span>
+          <button className="primary" onClick={updateApp}>Update {product}</button>
+        </div>
+      )}
+      {found && found.updates.length > 0 && (
+        <div className="card update">
+          <span>
+            <strong>{found.updates.length === 1 ? 'An emulator update is ready' : `${found.updates.length} emulator updates are ready`}</strong>
+            <small className="muted">{list(found.updates.map((update) => update.name))}. Your games and saves aren’t touched.</small>
+          </span>
+          <button onClick={updateEmulators}>Update</button>
+        </div>
+      )}
+    </>
+  )
+}
+
 function Home({ core, state, openSetup, openGames }: { core: Core; state: State; openSetup: () => void; openGames: () => void }) {
   const [library, setLibrary] = useState<Library | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -208,6 +286,7 @@ function Home({ core, state, openSetup, openGames }: { core: Core; state: State;
         </p>
         {error && <Notice tone="bad" title="Couldn’t start">{error}</Notice>}
       </section>
+      <UpdatesCard core={core} product={state.product} />
       <div className="grid two">
         <button className="card action" onClick={openGames}>
           <strong>Add games</strong>
