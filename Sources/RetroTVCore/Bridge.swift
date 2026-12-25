@@ -16,6 +16,7 @@ func answer(_ request: String) -> String {
     let object = (try? JSONSerialization.jsonObject(with: Data(request.utf8))) as? [String: Any] ?? [:]
     if let tmp = object["tmp"] as? String { setenv("TMPDIR", tmp, 1) }
     out["tmp"] = FileManager.default.temporaryDirectory.path
+    if let resources = object["resources"] as? String { setenv("RETROMAC_RESOURCES", resources, 1) }
     if let text = object["manifest"] as? String, let manifest = try? JSONDecoder().decode(Manifest.self, from: Data(text.utf8)) {
         out["cores"] = manifest.cores.count
         out["violations"] = ManifestPolicy.violations(manifest, platform: .linux)

@@ -99,8 +99,13 @@ class MainActivity : ComponentActivity() {
     private fun swift() {
         System.loadLibrary("RetroTVCore")
         val manifest = assets.open("manifest.json").bufferedReader().readText()
+        val resources = File(filesDir, "resources").apply { mkdirs() }
+        for (name in assets.list("resources").orEmpty()) {
+            assets.open("resources/$name").use { input -> File(resources, name).outputStream().use { input.copyTo(it) } }
+        }
         val request = org.json.JSONObject()
             .put("tmp", cacheDir.absolutePath)
+            .put("resources", resources.absolutePath)
             .put("manifest", manifest)
             .put("url", "https://buildbot.libretro.com/nightly/android/latest/${Build.SUPPORTED_ABIS.first()}/.index-extended")
         say("swift says: " + Core.handle(request.toString()))

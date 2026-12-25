@@ -76,6 +76,7 @@ jobs:
         working-directory: tv-spike
         run: |
           if [ -d ../swift-out/jniLibs ]; then mkdir -p app/src/main/jniLibs && cp -R ../swift-out/jniLibs/* app/src/main/jniLibs/; fi
+          mkdir -p app/src/main/assets/resources && cp ../Sources/RetromacCore/Resources/*.json app/src/main/assets/resources/
           gradle --no-daemon :app:assembleDebug :dummy:assembleDebug
           ls -la app/build/outputs/apk/debug dummy/build/outputs/apk/debug
       - name: RetroArch from libretro

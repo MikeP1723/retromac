@@ -5,7 +5,12 @@ public enum Resources {
     /// Bundle.main first: the .app copies resources into Contents/Resources, because
     /// SwiftPM's Bundle.module expects its bundle at the .app root, which breaks codesign.
     /// RetroPC's installer puts them in a `resources` folder near the program instead.
+    /// A host with no program folder (an Android app) names the folder in `RETROMAC_RESOURCES`.
     public static func url(_ name: String, ext: String) -> URL? {
+        if let folder = ProcessInfo.processInfo.environment["RETROMAC_RESOURCES"] {
+            let url = URL(fileURLWithPath: folder).appending(path: "\(name).\(ext)")
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
         if let url = Bundle.main.url(forResource: name, withExtension: ext) { return url }
         if let program = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent(),
            let url = installed(name, ext: ext, programFolder: program) {
