@@ -38,7 +38,7 @@ import RetromacCore
         let installed = try reply(["method": "install", "system": "nes"])
         let after = try #require(installed["systems"] as? [[String: Any]])
         #expect(after[0]["installed"] as? Bool == true)
-        #expect((after[0]["core"] as? String)?.hasSuffix("/cores/mesen_libretro_android.so") == true)
+        #expect((after[0]["core"] as? String)?.hasSuffix("/cores/fceumm_libretro_android.so") == true)
         let games = try #require(installed["games"] as? [[String: Any]])
         #expect(games.count == 1 && games[0]["name"] as? String == "Zelda" && games[0]["system"] as? String == "nes")
         #expect((games[0]["path"] as? String)?.hasSuffix("/Library/nes/Zelda.nes") == true)

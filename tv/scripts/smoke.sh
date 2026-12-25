@@ -66,3 +66,25 @@ adb logcat -d | grep -E "RetroTV : player" | tee $out/player.txt
 grep -q "player Saved." $out/player.txt && grep -q "player Loaded." $out/player.txt || exit 1
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | tee $out/resumed.txt
 grep -q "com.petersoft.retrotv/.MainActivity" $out/resumed.txt
+
+# No test games exist for the other consoles, but each core must at least start inside the player: the NES
+# core first chosen crashed right there. A file of noise stands in for a game; refusing it is fine, and so
+# is the core choking on it later. Crashing while the player starts the core is not.
+adb root && sleep 3
+failed=0
+for pair in snes:sfc genesis:md n64:z64 psx:chd; do
+  system=${pair%%:*}; file=/sdcard/Games/$system/Noise.${pair##*:}
+  core=$(adb shell run-as com.petersoft.retrotv ls files/retrotv/RetroArch/cores | tr -d '\r' | grep -E "^$(case $system in snes) echo bsnes;; genesis) echo blastem;; n64) echo mupen64plus;; psx) echo pcsx;; esac)")
+  adb shell "mkdir -p /sdcard/Games/$system && head -c 600000 /dev/urandom > $file"
+  adb logcat -c
+  adb shell am start -n com.petersoft.retrotv/.PlayerActivity --es system $system --es game /storage/emulated/0/Games/$system/Noise.${pair##*:} \
+    --es core /data/user/0/com.petersoft.retrotv/files/retrotv/RetroArch/cores/$core
+  sleep 12
+  adb exec-out screencap -p > $out/probe-$system.png
+  adb logcat -d -b all | grep -E "RetroTV|libretrodroid|Fatal signal| DEBUG " > $out/probe-$system.txt
+  if grep -q "LibretroDroid::create" $out/probe-$system.txt; then echo "PROBE $system: the core crashed as the player started it"; failed=1
+  elif grep -q "Fatal signal" $out/probe-$system.txt; then echo "PROBE $system: started, then crashed on the noise"
+  else echo "PROBE $system: started"; fi
+  adb shell am force-stop com.petersoft.retrotv
+done
+exit $failed

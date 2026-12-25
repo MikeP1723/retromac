@@ -4,14 +4,14 @@
   "cores": [
     {
       "arch": "arm64",
-      "file": "mesen_libretro_android.so",
-      "id": "mesen",
-      "libraryName": "Mesen",
-      "license": "GPL-3.0-or-later",
+      "file": "fceumm_libretro_android.so",
+      "id": "fceumm",
+      "libraryName": "FCEUmm",
+      "license": "GPL-2.0-or-later",
       "rosetta": false,
       "system": "nes",
-      "url": "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/mesen_libretro_android.so.zip",
-      "version": "0.9.9"
+      "url": "https://buildbot.libretro.com/nightly/android/latest/arm64-v8a/fceumm_libretro_android.so.zip",
+      "version": "nightly"
     },
     {
       "arch": "arm64",

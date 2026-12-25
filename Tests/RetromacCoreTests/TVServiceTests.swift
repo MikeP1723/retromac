@@ -15,7 +15,7 @@ import Testing
 @Test func aCoreRetroTVCannotLinkIsRefusedOnAndroidOnly() throws {
     var m = try Manifest.bundled(platform: .android)
     m.cores[0].license = "GPL-2.0-only"
-    #expect(ManifestPolicy.violations(m, platform: .android) == ["mesen: license GPL-2.0-only can't be loaded into RetroTV"])
+    #expect(ManifestPolicy.violations(m, platform: .android) == ["fceumm: license GPL-2.0-only can't be loaded into RetroTV"])
     #expect(ManifestPolicy.violations(m, platform: .linux) == [])
 }
 
@@ -23,7 +23,7 @@ import Testing
     let bundled = try Manifest.bundled(platform: .android)
     #expect(try TVService.manifest(bundled, abi: "arm64-v8a") == bundled)
     let pc = try TVService.manifest(bundled, abi: "x86_64")
-    #expect(pc.cores[0].url.absoluteString == "https://buildbot.libretro.com/nightly/android/latest/x86_64/mesen_libretro_android.so.zip")
+    #expect(pc.cores[0].url.absoluteString == "https://buildbot.libretro.com/nightly/android/latest/x86_64/fceumm_libretro_android.so.zip")
     #expect(ManifestPolicy.violations(pc, platform: .android) == [])
     #expect(throws: TVError.unsupportedProcessor("armeabi-v7a")) { try TVService.manifest(bundled, abi: "armeabi-v7a") }
 }
@@ -40,7 +40,7 @@ import Testing
 
     let systems = service.systems()
     #expect(systems.filter(\.installed).map(\.id) == [.nes])
-    #expect(systems[0].core?.path == home.appending(path: "retrotv/RetroArch/cores/mesen_libretro_android.so").path)
+    #expect(systems[0].core?.path == home.appending(path: "retrotv/RetroArch/cores/fceumm_libretro_android.so").path)
     #expect(try String(contentsOf: #require(systems[0].core), encoding: .utf8) == "core")
     // Again: nothing to fetch, so a server with nothing to offer is not a failure.
     try await TVService(home: home, abi: "x86_64", downloader: FixtureDownloader()).install(.nes)
@@ -72,7 +72,7 @@ import Testing
     #expect(games.map(\.system) == [.nes, .nes, .psx, .psx])
     #expect(games[2].file.path.hasSuffix("/Library/psx/Epic.m3u/Epic.m3u"))
     #expect(games[3].file.lastPathComponent == "Solo.cue")
-    #expect(games[0].core.lastPathComponent == "mesen_libretro_android.so")
+    #expect(games[0].core.lastPathComponent == "fceumm_libretro_android.so")
     // The same count the Mac and PC report for those two folders.
     #expect(LibraryStats.scan(library).bySystem[.nes] == 2 && LibraryStats.scan(library).bySystem[.psx] == 2)
 }
