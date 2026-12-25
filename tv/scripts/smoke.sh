@@ -31,8 +31,8 @@ sleep 1
 adb shell input keyevent KEYCODE_DPAD_CENTER
 sleep 20
 adb exec-out screencap -p > $out/play.png
-adb logcat -d -b all | grep -E "RetroTV|libretrodroid|Libretro|SwiftRuntime|Fatal signal|Abort message|AndroidRuntime| DEBUG " | tail -160 > $out/play.txt
-cat $out/play.txt
+adb logcat -d -b all | grep -E "RetroTV|libretrodroid|Libretro|SwiftRuntime|Fatal signal|Abort message|AndroidRuntime| DEBUG " > $out/play.txt
+tail -40 $out/play.txt
 pixel=$(python3 tv/scripts/pixel.py $out/play.png); echo "centre pixel: $pixel"
 set -- $pixel
 grep -q 'RetroTV : playing .*Green.nes' $out/play.txt && [ "$2" -gt 150 ] && [ "$1" -lt 130 ] && [ "$3" -lt 130 ] || exit 1
