@@ -36,7 +36,8 @@ class PlayerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val core = inside(intent.getStringExtra(CORE), File(filesDir, "retrotv"))
-        val game = inside(intent.getStringExtra(GAME), library(this))
+        val name = intent.getStringExtra(GAME)
+        val game = (listOf(library(this)) + volumes(this).map(::File)).firstNotNullOfOrNull { inside(name, it) }
         val system = intent.getStringExtra(SYSTEM)?.takeIf { name -> name.all { it.isLetterOrDigit() } }
         if (core == null || game == null || system.isNullOrEmpty()) {
             finish()

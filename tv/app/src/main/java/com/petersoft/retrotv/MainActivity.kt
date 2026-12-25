@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.petersoft.retrotv
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -39,8 +41,13 @@ import androidx.tv.material3.Text
 import java.io.File
 import kotlin.concurrent.thread
 
-/** Where the games are: a folder per console, in the app's own part of shared storage. */
+/** RetroTV's own games folder. Games usually come from a drive instead: see `volumes`. */
 fun library(context: Context): File = File(context.getExternalFilesDir(null) ?: context.filesDir, "Library")
+
+/** The storage the app may look for libraries on, once the user has allowed it; none before. */
+fun volumes(context: Context): List<String> =
+    if (context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) emptyList()
+    else volumeRoots(context.getExternalFilesDirs(null).map { it?.absolutePath })
 
 /** What the home screen shows. `getting` is the console whose emulator is downloading. */
 data class HomeState(
@@ -57,6 +64,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { Home(state.value, ::play) }
+        // Asked once, at first start: without it only RetroTV's own folder is read.
+        if (savedInstanceState == null && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 1)
+        }
         thread { run() }
     }
 
@@ -65,7 +76,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (!state.value.ready) return
         thread {
-            val reply = ask(Requests.state())
+            val reply = ask(Requests.state(volumes(this)))
             if (reply.error == null) state.value = state.value.copy(systems = reply.systems, games = reply.games)
         }
     }
@@ -76,7 +87,7 @@ class MainActivity : ComponentActivity() {
             ask(
                 Requests.start(
                     resources().absolutePath, cacheDir.absolutePath, filesDir.absolutePath,
-                    Build.SUPPORTED_ABIS.first(), library(this).absolutePath,
+                    Build.SUPPORTED_ABIS.first(), library(this).absolutePath, volumes(this),
                 ),
             )
         } catch (error: UnsatisfiedLinkError) {
@@ -95,6 +106,8 @@ class MainActivity : ComponentActivity() {
             val reply = ask(Requests.install(system.id))
             if (reply.error != null) problem = reply.error else latest = reply
         }
+        // The user may have allowed storage, or plugged a drive in, while the emulators were downloading.
+        ask(Requests.state(volumes(this))).takeIf { it.error == null }?.let { latest = it }
         state.value = HomeState(latest.systems, latest.games, null, problem ?: "Version ${started.version}", ready = true)
     }
 

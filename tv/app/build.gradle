@@ -14,7 +14,9 @@ android {
     defaultConfig {
         applicationId 'com.petersoft.retrotv'
         minSdk 28
-        targetSdk 34
+        // Android 10's storage rules, on purpose: one permission then gives plain file paths on USB drives,
+        // which the emulator cores need. Later rules allow that only through a settings screen TV boxes may lack.
+        targetSdk 29
         versionCode coreVersion[1].toInteger() * 10000 + coreVersion[2].toInteger() * 100 + coreVersion[3].toInteger()
         versionName "${coreVersion[1]}.${coreVersion[2]}.${coreVersion[3]}"
         // -Pabi=arm64-v8a builds for the TV boxes alone; without it the emulator's x86-64 comes too.

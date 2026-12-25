@@ -80,11 +80,29 @@ public struct TVService: Sendable {
         }
     }
 
-    /// The games in `library` (retromac's layout: a folder per console) that RetroTV can play now, by name.
-    public func games(in library: URL) -> [Game] {
+    /// The libraries on storage `volumes` (the box's own shared storage, USB drives): a volume, or a folder
+    /// at its top, that holds a folder named after a console RetroTV plays. That is retromac's layout, so a
+    /// drive the Mac or PC app filled is found wherever its library sits.
+    public func libraries(on volumes: [URL]) -> [URL] {
+        let fm = FileManager.default
+        let consoles = manifest.cores.map(\.system.rawValue)
+        func isFolder(_ url: URL) -> Bool {
+            var directory: ObjCBool = false
+            return fm.fileExists(atPath: url.path, isDirectory: &directory) && directory.boolValue
+        }
+        return volumes.flatMap { volume -> [URL] in
+            let inside = ((try? fm.contentsOfDirectory(at: volume, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
+                .filter { $0.lastPathComponent != "Android" && isFolder($0) }
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            return ([volume] + inside).filter { folder in consoles.contains { isFolder(folder.appending(path: $0)) } }
+        }
+    }
+
+    /// The games in `libraries` (each a folder per console) that RetroTV can play now, by name.
+    public func games(in libraries: [URL]) -> [Game] {
         systems().flatMap { system -> [Game] in
             guard let core = system.core else { return [] }
-            return LibraryStats.games(in: library.appending(path: system.id.rawValue))
+            return libraries.flatMap { LibraryStats.games(in: $0.appending(path: system.id.rawValue)) }
                 .map { Game(system: system.id, name: $0.deletingPathExtension().lastPathComponent, file: $0, core: core) }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         }

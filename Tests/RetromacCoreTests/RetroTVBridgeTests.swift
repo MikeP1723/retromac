@@ -43,6 +43,13 @@ import RetromacCore
         #expect(games.count == 1 && games[0]["name"] as? String == "Zelda" && games[0]["system"] as? String == "nes")
         #expect((games[0]["path"] as? String)?.hasSuffix("/Library/nes/Zelda.nes") == true)
         #expect(games[0]["core"] as? String == after[0]["core"] as? String)
+        // A drive is plugged in: the next request says so, and its games join the list.
+        let usb = home.appending(path: "usb")
+        try FileManager.default.createDirectory(at: usb.appending(path: "nes"), withIntermediateDirectories: true)
+        try Data("rom".utf8).write(to: usb.appending(path: "nes/Metroid.nes"))
+        let plugged = try #require(try reply(["method": "state", "volumes": [usb.path]])["games"] as? [[String: Any]])
+        #expect(plugged.map { $0["name"] as? String } == ["Metroid", "Zelda"])
+        #expect((try reply(["method": "state", "volumes": [String]()])["games"] as? [Any])?.count == 1)
         let again = try #require(try reply(["method": "state"])["systems"] as? [[String: Any]])
         #expect(again.map { $0["installed"] as? Bool } == [true, false, false, false, false])
     }

@@ -13,6 +13,8 @@ final class Session: @unchecked Sendable {
     var service: TVService?
     /// Where the games are: a folder per console.
     var library: URL?
+    /// Storage the app may read: the box's shared storage and any USB drives, as last reported.
+    var volumes: [URL] = []
     /// Tests swap in a folder of files for the internet.
     var downloader: any Downloader = URLSessionDownloader()
 }
@@ -44,6 +46,8 @@ struct Refusal: Error {
 }
 
 private func handle(_ object: [String: Any]) throws -> [String: Any] {
+    // Drives come and go, so every request may say what is plugged in now.
+    if let volumes = object["volumes"] as? [String] { session.volumes = volumes.map { URL(filePath: $0) } }
     switch object["method"] as? String {
     case "start":
         // An Android app has no program folder and no usable temporary folder until it names them.
@@ -89,7 +93,7 @@ private func systems() throws -> [[String: Any]] {
 
 private func games() -> [[String: Any]] {
     guard let service = session.service, let library = session.library else { return [] }
-    return service.games(in: library).map {
+    return service.games(in: [library] + service.libraries(on: session.volumes)).map {
         ["system": $0.system.rawValue, "name": $0.name, "path": $0.file.path, "core": $0.core.path]
     }
 }

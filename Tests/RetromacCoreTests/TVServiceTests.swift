@@ -60,14 +60,14 @@ import Testing
     try write("bin", to: library.appending(path: "psx/Solo.bin"))
     try write("list", to: library.appending(path: "psx/Epic.m3u/Epic.m3u"))
     try write("chd", to: library.appending(path: "psx/Epic.m3u/Epic (Disc 1).chd"))
-    #expect(service.games(in: library) == [])
+    #expect(service.games(in: [library]) == [])
 
     for system in [SystemID.nes, .psx] {
         let core = try #require(service.manifest.core(for: system))
         host.serve(try makeCoreZip(in: home, name: core.file), at: core.url)
         try await service.install(system)
     }
-    let games = service.games(in: library)
+    let games = service.games(in: [library])
     #expect(games.map(\.name) == ["Battletoads", "Zelda", "Epic", "Solo"])
     #expect(games.map(\.system) == [.nes, .nes, .psx, .psx])
     #expect(games[2].file.path.hasSuffix("/Library/psx/Epic.m3u/Epic.m3u"))
@@ -75,4 +75,23 @@ import Testing
     #expect(games[0].core.lastPathComponent == "mesen_libretro_android.so")
     // The same count the Mac and PC report for those two folders.
     #expect(LibraryStats.scan(library).bySystem[.nes] == 2 && LibraryStats.scan(library).bySystem[.psx] == 2)
+}
+
+@Test func aDrivesLibraryIsFoundAtItsTopOrOneFolderDown() async throws {
+    let home = try makeTempDir(), usb = home.appending(path: "usb"), shared = home.appending(path: "shared")
+    let service = try TVService(home: home, abi: "arm64-v8a", downloader: host)
+    let nes = try #require(service.manifest.core(for: .nes))
+    host.serve(try makeCoreZip(in: home, name: nes.file), at: nes.url)
+    try await service.install(.nes)
+
+    try write("rom", to: usb.appending(path: "nes/Metroid.nes"))                    // the drive is the library
+    try write("rom", to: shared.appending(path: "Games/nes/Contra.nes"))            // a folder on it is
+    try write("rom", to: shared.appending(path: "Android/nes/Hidden.nes"))          // other apps' data: never
+    try write("rom", to: shared.appending(path: "Deep/er/nes/TooDeep.nes"))         // two down: not looked for
+    try write("photo", to: shared.appending(path: "Pictures/cat.jpg"))
+    try write("xbox", to: shared.appending(path: "Other/xbox/Halo.iso"))            // a console RetroTV can't play
+
+    let found = service.libraries(on: [usb, shared, home.appending(path: "unplugged")])
+    #expect(found.map(\.lastPathComponent) == ["usb", "Games"])
+    #expect(service.games(in: found).map(\.name) == ["Contra", "Metroid"])
 }

@@ -4,6 +4,8 @@
 set -x
 out=tv-out; mkdir -p $out
 adb install -r tv/app/build/outputs/apk/debug/app-debug.apk
+# What the user answers once, at first start.
+adb shell pm grant com.petersoft.retrotv android.permission.READ_EXTERNAL_STORAGE
 adb logcat -c
 adb shell am start -n com.petersoft.retrotv/.MainActivity
 sleep 75
@@ -15,11 +17,9 @@ grep 'core {' $out/log.txt | tail -1 > $out/last.txt
 ! grep -q '"installed":false' $out/last.txt && [ "$(grep -o '"installed":true' $out/last.txt | wc -l)" -eq 5 ] || exit 1
 
 # A game appears once it is in the console's folder; the remote's select button starts the first one.
-# Only the app may write to its folder on Android 11, so the file goes in as the app.
-nes=/storage/emulated/0/Android/data/com.petersoft.retrotv/files/Library/nes
-adb push tv/scripts/fixtures/green.nes /data/local/tmp/Green.nes
-adb shell "cat /data/local/tmp/Green.nes | run-as com.petersoft.retrotv sh -c 'cat > $nes/Green.nes'"
-adb shell run-as com.petersoft.retrotv ls -la $nes
+# Games come from storage the user can reach: here a "Games" folder on the shared storage, as on a USB drive.
+adb shell mkdir -p /sdcard/Games/nes
+adb push tv/scripts/fixtures/green.nes /sdcard/Games/nes/Green.nes
 adb shell am force-stop com.petersoft.retrotv
 adb logcat -c
 adb shell am start -n com.petersoft.retrotv/.MainActivity

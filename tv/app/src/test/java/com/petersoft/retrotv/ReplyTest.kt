@@ -42,12 +42,15 @@ class ReplyTest {
     }
 
     @Test fun requestsNameWhatTheCoreNeeds() {
-        val start = JSONObject(Requests.start("/r", "/t", "/h", "arm64-v8a", "/l"))
+        val start = JSONObject(Requests.start("/r", "/t", "/h", "arm64-v8a", "/l", listOf("/storage/emulated/0", "/storage/1A2B-3C4D")))
         assertEquals(
             listOf("start", "/r", "/t", "/h", "arm64-v8a", "/l"),
             listOf("method", "resources", "tmp", "home", "abi", "library").map(start::getString),
         )
-        assertEquals("state", JSONObject(Requests.state()).getString("method"))
+        assertEquals("/storage/1A2B-3C4D", start.getJSONArray("volumes").getString(1))
+        val state = JSONObject(Requests.state(emptyList()))
+        assertEquals("state", state.getString("method"))
+        assertEquals(0, state.getJSONArray("volumes").length())
         assertEquals("genesis", JSONObject(Requests.install("genesis")).getString("system"))
     }
 
@@ -73,5 +76,19 @@ class ReplyTest {
         assertEquals("/data/saves/psx/Epic.srm", saves.battery.path)
         assertEquals("/data/saves/psx/Epic.state", saves.state.path)
         assertEquals("/data/saves/nes/Zelda (USA).srm", SaveFiles(java.io.File("/data/saves"), "nes", "/l/nes/Zelda (USA).nes").battery.path)
+    }
+
+    @Test fun volumesAreTheTopsOfTheAppsOwnFolders() {
+        assertEquals(
+            listOf("/storage/emulated/0", "/storage/1A2B-3C4D"),
+            volumeRoots(
+                listOf(
+                    "/storage/emulated/0/Android/data/com.petersoft.retrotv/files",
+                    null,
+                    "/storage/1A2B-3C4D/Android/data/com.petersoft.retrotv/files",
+                    "/somewhere/else",
+                ),
+            ),
+        )
     }
 }

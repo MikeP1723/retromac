@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.petersoft.retrotv
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** The shared Swift core (Sources/RetroTVCore), loaded as a native library: one JSON request in, one reply out. */
@@ -47,14 +48,25 @@ data class Reply(
 }
 
 object Requests {
-    fun start(resources: String, tmp: String, home: String, abi: String, library: String): String =
+    fun start(resources: String, tmp: String, home: String, abi: String, library: String, volumes: List<String>): String =
         JSONObject().put("method", "start").put("resources", resources).put("tmp", tmp)
-            .put("home", home).put("abi", abi).put("library", library).toString()
+            .put("home", home).put("abi", abi).put("library", library).put("volumes", JSONArray(volumes)).toString()
 
-    fun state(): String = JSONObject().put("method", "state").toString()
+    /** `volumes` is what is plugged in now: drives come and go. */
+    fun state(volumes: List<String>): String =
+        JSONObject().put("method", "state").put("volumes", JSONArray(volumes)).toString()
 
     fun install(system: String): String = JSONObject().put("method", "install").put("system", system).toString()
 }
+
+/**
+ * The top of each storage volume, from the app's own folder on each (`<volume>/Android/data/<app>/files`):
+ * the box's shared storage first, then USB drives.
+ */
+fun volumeRoots(appFolders: List<String?>): List<String> =
+    appFolders.filterNotNull().mapNotNull { path ->
+        path.indexOf("/Android/data/").takeIf { it > 0 }?.let { path.substring(0, it) }
+    }.distinct()
 
 /** `path` if it names something inside `folder`, else null: the player opens nothing from elsewhere. */
 fun inside(path: String?, folder: java.io.File?): String? {
