@@ -20,6 +20,9 @@ adb logcat -c
 adb shell am start -n $app/.MainActivity --es mode swift
 sleep 25
 adb logcat -d -s SPIKE:V AndroidRuntime:E > $out/swift.txt
+adb logcat -d -b all | grep -E "SPIKE|DEBUG|libc  |linker|F/|Fatal|SwiftRuntime|swift" | tail -150 > $out/swift-crash.txt
+adb shell "run-as $app ls -la lib . files cache" > $out/swift-files.txt 2>&1
+unzip -l tv-spike/app/build/outputs/apk/debug/app-debug.apk | grep -E 'lib/|bundle' > $out/apk-libs.txt
 shot swift
 
 echo "== 3. a game with a core downloaded at runtime"
