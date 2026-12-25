@@ -1,6 +1,0 @@
-plugins { id 'com.android.application' }
-android {
-    namespace 'com.petersoft.retrotvspike.dummy'
-    compileSdk 34
-    defaultConfig { applicationId 'com.petersoft.retrotvspike.dummy'; minSdk 28; targetSdk 30; versionCode 1; versionName '1' }
-}

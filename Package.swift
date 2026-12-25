@@ -28,7 +28,7 @@ let package = Package(
         .library(name: "RetromacCore", targets: ["RetromacCore"]),
         .executable(name: "retromac-tool", targets: ["retromac-tool"]),
         .executable(name: "retropc-core", targets: ["retropc-core"]),
-        // SPIKE: the core as a library an Android app loads.
+        // RetroTV's Android app (tv/) loads the core as this library.
         .library(name: "RetroTVCore", type: .dynamic, targets: ["RetroTVCore"]),
     ] + macProducts,
     targets: [
@@ -38,6 +38,6 @@ let package = Package(
         // RetroPC's window (pc/) runs this and talks to it over stdin and stdout.
         .executableTarget(name: "retropc-core", dependencies: ["RetromacCore"]),
         .target(name: "RetroTVCore", dependencies: ["RetromacCore"]),
-        .testTarget(name: "RetromacCoreTests", dependencies: ["RetromacCore"]),
+        .testTarget(name: "RetromacCoreTests", dependencies: ["RetromacCore", "RetroTVCore"]),
     ] + macTargets
 )

@@ -1,0 +1,116 @@
+name: RetroTV
+# Builds RetroTV (tv/), the Android TV app, with the Swift core inside it. Publishes nothing.
+on:
+  push:
+    paths: ['tv/**', 'Sources/**', 'Package.swift', '.github/workflows/tv.yml']
+  workflow_dispatch:
+jobs:
+  core:
+    # The shared Swift core as an Android library, with the Swift runtime libraries it needs and no others.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: swift:6.4.4-jammy
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift SDK for Android and the NDK
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends curl unzip
+          swift sdk install https://download.swift.org/swift-6.4.4-release/android-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_android.artifactbundle.tar.gz \
+            --checksum 02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770
+          curl -fSL -o /opt/ndk.zip https://dl.google.com/android/repository/android-ndk-r30-Linux.zip
+          unzip -qo /opt/ndk.zip -d /opt
+          echo "ANDROID_NDK_HOME=/opt/android-ndk-r30" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          set -euo pipefail
+          for arch in x86_64 aarch64; do
+            swift build -c release --swift-sdk swift-6.4.4-RELEASE_android --triple $arch-unknown-linux-android28 --product RetroTVCore 2>&1 | tail -40
+          done
+      - name: Collect the libraries the core needs
+        run: |
+          set -euo pipefail
+          readelf=$(ls $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/*/bin/llvm-readelf)
+          sdk=$(find / -type d -name 'swift-6.4.4-RELEASE_android.artifactbundle' 2>/dev/null | head -1)
+          for pair in x86_64:x86_64 aarch64:arm64-v8a; do
+            arch=${pair%%:*}; abi=${pair##*:}
+            pool=pool/$abi; out=out/jniLibs/$abi; mkdir -p $pool $out
+            cp .build/out/Products/Release-android-$arch/libRetroTVCore.so $pool/
+            cp $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/*/sysroot/usr/lib/$arch-linux-android/libc++_shared.so $pool/
+            find "$sdk" -path "*$arch*" -name '*.so' -exec cp -n {} $pool/ \;
+            # Walk what each library asks for, starting from ours. Names not in the pool are Android's own.
+            todo=libRetroTVCore.so; seen=" "
+            while [ -n "$todo" ]; do
+              set -- $todo; lib=$1; shift; todo="$*"
+              case "$seen" in *" $lib "*) continue;; esac
+              [ -f $pool/$lib ] || continue
+              seen="$seen$lib "; cp $pool/$lib $out/
+              todo="$todo $($readelf -d $pool/$lib | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
+            done
+            ls -la $out; du -sh $out
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-android
+          path: out
+  app:
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-android
+          path: core-out
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.11.1 }
+      - name: Unit tests
+        working-directory: tv
+        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Build for TV boxes alone, to measure
+        working-directory: tv
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/jniLibs && cp -R ../core-out/jniLibs/* app/src/main/jniLibs/
+          gradle --no-daemon :app:assembleDebug -Pabi=arm64-v8a
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          {
+            echo "### RetroTV, ARM64 only"
+            echo "- Download (APK): $(( $(stat -c %s $apk) / 1048576 )) MB"
+            echo "- Native libraries once installed: $(( $(unzip -v $apk 'lib/*' | tail -1 | awk '{print $1}') / 1048576 )) MB"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          unzip -v $apk 'lib/*' | sort -k1 -n -r | head -12
+          cp $apk ../retrotv-arm64-debug.apk
+      - name: Build with the emulator's processor too
+        working-directory: tv
+        run: gradle --no-daemon :app:assembleDebug
+      - name: On a TV's home row, with a banner
+        run: |
+          aapt2=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
+          $aapt2 dump badging tv/app/build/outputs/apk/debug/app-debug.apk | tee badging.txt | grep -E "leanback-launchable-activity|banner|^package"
+          grep -q "leanback-launchable-activity" badging.txt
+          grep -q "banner=" badging.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      # Android 11, the Shield's version. A phone image: the Android TV 11 image has no 64-bit build.
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash tv/scripts/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retrotv
+          path: |
+            tv-out
+            retrotv-arm64-debug.apk

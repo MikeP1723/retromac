@@ -1,0 +1,5 @@
+.gradle/
+build/
+local.properties
+# The Swift core, built by CI (.github/workflows/tv.yml).
+app/src/main/jniLibs/
