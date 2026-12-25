@@ -42,7 +42,11 @@ public struct Archive: Sendable {
         // No bsdtar: plain extraction still works with the tool for each format; patterns don't.
         guard excluding.isEmpty else { throw Self.missing("bsdtar") }
         let name = archive.lastPathComponent.lowercased()
-        if name.hasSuffix(".zip"), let unzip = Tools.find("unzip") {
+        // A download has no name to go by, so a zip is also known by its first bytes. Android has no
+        // bsdtar and its apps may have no PATH, but every version RetroTV runs on has this unzip.
+        let isZip = name.hasSuffix(".zip") || (try? FileHandle(forReadingFrom: archive).read(upToCount: 2)) == Data("PK".utf8)
+        let androidUnzip = "/system/bin/unzip"
+        if isZip, let unzip = Tools.find("unzip") ?? (FileManager.default.isExecutableFile(atPath: androidUnzip) ? androidUnzip : nil) {
             try runner.run(unzip, ["-q", "-o", archive.path, "-d", directory.path])
         } else if name.hasSuffix(".7z"), let sevenZip = Tools.find("7z", "7zz", "7za", "7zr") {
             try runner.run(sevenZip, ["x", "-y", "-o" + directory.path, archive.path])

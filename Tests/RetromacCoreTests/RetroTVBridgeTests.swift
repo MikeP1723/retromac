@@ -35,7 +35,8 @@ import RetromacCore
         let after = try #require(installed["systems"] as? [[String: Any]])
         #expect(after[0]["installed"] as? Bool == true)
         #expect((after[0]["core"] as? String)?.hasSuffix("/cores/mesen_libretro_android.so") == true)
-        #expect(try reply(["method": "state"])["systems"] as? [[String: AnyHashable]] == after as? [[String: AnyHashable]])
+        let again = try #require(try reply(["method": "state"])["systems"] as? [[String: Any]])
+        #expect(again.map { $0["installed"] as? Bool } == [true, false, false, false, false])
     }
 
     @Test func a32BitBoxIsToldSo() throws {
@@ -48,6 +49,8 @@ import RetromacCore
     @Test func anythingElseIsRefused() throws {
         #expect(try reply(["method": "nope"])["ok"] as? Bool == false)
         #expect(try reply(["method": "state"])["ok"] as? Bool == false)
-        #expect(try JSONSerialization.jsonObject(with: Data(answer("not json").utf8)) as? [String: AnyHashable] == ["ok": false, "error": "RetroTV could not do that."])
+        let garbled = try #require(try JSONSerialization.jsonObject(with: Data(answer("not json").utf8)) as? [String: Any])
+        #expect(garbled["ok"] as? Bool == false)
+        #expect(garbled["error"] as? String == "RetroTV could not do that.")
     }
 }
