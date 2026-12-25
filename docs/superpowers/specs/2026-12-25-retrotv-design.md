@@ -4,7 +4,7 @@
 
 Mike wants to use retromac from a Google TV box such as the Nvidia Shield TV Pro (2026-12-25: "I'd also like to use this from a google tv box… get that planned"). The standing direction from RetroPC applies: be pragmatic, decide without him, get as close to the retromac experience as possible.
 
-Every decision below is Claude's unless marked. Nothing here is built. Facts marked *unverified* come from memory or forum posts and are what the spike (phase 0) is for.
+Every decision below is Claude's unless marked. Nothing here is built beyond the spike (see Spike result). Facts marked *unverified* come from memory or forum posts and are what the spike (phase 0) is for.
 
 ## What is different about a TV box
 
@@ -63,6 +63,27 @@ Every decision below is Claude's unless marked. Nothing here is built. Facts mar
 7. **Dolphin:** APK install, launch, GameCube and Wii shown.
 
 CI can build and unit-test everything and can boot a game on the x86-64 Android TV emulator (libretro publishes x86-64 Android cores, *unverified*). Speed, controllers and the install prompts can only be checked on the Shield.
+
+## Spike result (2026-12-25)
+
+Run on GitHub Actions emulators (Android 11 phone image, x86-64; Android TV 11 image, x86), branch `tv-spike`, workflow "RetroTV spike", run 51848027964. Nothing here ran on a real Shield or on ARM.
+
+| Question | Answer |
+|---|---|
+| Does `RetromacCore` build for Android and answer a call from Kotlin? | **Yes.** Builds for x86-64 and ARM64 with the Swift 6.4.4 Android SDK and NDK r30. Called through JNI it decoded the manifest, ran the manifest policy, read the bundled display rules, and downloaded a file over HTTPS and hashed it. Only the x86-64 build was run. |
+| Does a game boot with a core downloaded at runtime? | **Yes.** `fceumm` (2.9 MB) fetched from the libretro buildbot into the app's private folder, loaded by LibretroDroid 0.14.0, test ROM drew its screen. |
+| Can RetroArch be given a core by another app? | **No.** It accepts the launch intent and the `LIBRETRO` path, but the linker refuses a core on shared storage and it did not start a game from RetroTV's private folder. Decision 1 (embed the player) stands. |
+| What must the user press to install an APK on Android TV 11? | First time: Android opens "Install unknown apps" and the user switches RetroTV on. Every install: an Install/Cancel dialog with **focus on Cancel**: right, then select. The app must say so before the dialog appears. |
+| Is there a public ES-DE download for Android? | **No.** Paid (Patreon, Samsung and Huawei stores); the developer asks that the APK not be shared. |
+
+What the spike changed:
+
+- **Three source changes were needed for Android:** `import Android` where libc calls are used (`ConsoleAgent.swift`, `retropc-core/main.swift`), and a `RETROMAC_RESOURCES` folder that `Resources.url` checks first. Without it the core stops on its first bundled-file read, because an Android app has no program folder for `Bundle.module` to find. The app copies the files out of its assets and passes the path.
+- **Size is the cost of the shared core.** The Swift runtime libraries are about 120 MB per CPU type untrimmed; `lib_FoundationICU.so` alone is 45 MB. An ARM64-only APK with unused libraries dropped is the first thing to measure in phase 1. If it stays above roughly 80 MB, the fallback is a Kotlin port of the small part of the core the TV needs (manifest, policy, library scan).
+- **The core is a library only.** `retropc-core` as a static Android program fails to link (OpenSSL symbols). Not needed.
+- **Build output moved.** Swift 6.4 puts products in `.build/out/Products/Release-android-<arch>/`, not `.build/<triple>/release/`.
+
+Still open, needs the Shield: ARM64 at run time, real GPU and controller, the install prompts on Shield Experience 9.2, and whether Dolphin's APK installs and launches from an intent.
 
 ## Open items and risks
 
