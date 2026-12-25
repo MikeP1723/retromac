@@ -42,4 +42,23 @@ public struct LibraryStats: Sendable {
         }
         return stats
     }
+
+    /// What RetroTV starts for each game in one system's folder, by `scan`'s rules for what counts as one.
+    /// A multi-disc game's `Game.m3u/` folder is started through the playlist inside it.
+    public static func games(in folder: URL) -> [URL] {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey],
+                                                      options: [.skipsHiddenFiles]) else { return [] }
+        let hasCue = files.contains { $0.pathExtension.lowercased() == "cue" }
+        return files.compactMap { file in
+            let ext = file.pathExtension.lowercased()
+            if (try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                let playlist = file.appending(path: file.lastPathComponent)
+                return ext == "m3u" && fm.fileExists(atPath: playlist.path) ? playlist : nil
+            }
+            if ext == "txt" || (hasCue && ext == "bin") { return nil }
+            if ["img", "iso"].contains(ext), fm.fileExists(atPath: file.deletingPathExtension().appendingPathExtension("cue").path) { return nil }
+            return file
+        }
+    }
 }

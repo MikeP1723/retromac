@@ -45,3 +45,34 @@ import Testing
     // Again: nothing to fetch, so a server with nothing to offer is not a failure.
     try await TVService(home: home, abi: "x86_64", downloader: FixtureDownloader()).install(.nes)
 }
+
+@Test func gamesAreListedOnlyForConsolesThatCanPlayThem() async throws {
+    let home = try makeTempDir(), library = home.appending(path: "Library")
+    let service = try TVService(home: home, abi: "arm64-v8a", downloader: host)
+    service.prepare(library: library)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: library.path).sorted() == ["genesis", "n64", "nes", "psx", "snes"])
+
+    try write("rom", to: library.appending(path: "nes/Zelda.nes"))
+    try write("rom", to: library.appending(path: "nes/Battletoads.nes"))
+    try write("notes", to: library.appending(path: "nes/readme.txt"))
+    try write("rom", to: library.appending(path: "snes/Mario.sfc"))
+    try write("cue", to: library.appending(path: "psx/Solo.cue"))
+    try write("bin", to: library.appending(path: "psx/Solo.bin"))
+    try write("list", to: library.appending(path: "psx/Epic.m3u/Epic.m3u"))
+    try write("chd", to: library.appending(path: "psx/Epic.m3u/Epic (Disc 1).chd"))
+    #expect(service.games(in: library) == [])
+
+    for system in [SystemID.nes, .psx] {
+        let core = try #require(service.manifest.core(for: system))
+        host.serve(try makeCoreZip(in: home, name: core.file), at: core.url)
+        try await service.install(system)
+    }
+    let games = service.games(in: library)
+    #expect(games.map(\.name) == ["Battletoads", "Zelda", "Epic", "Solo"])
+    #expect(games.map(\.system) == [.nes, .nes, .psx, .psx])
+    #expect(games[2].file.path.hasSuffix("/Library/psx/Epic.m3u/Epic.m3u"))
+    #expect(games[3].file.lastPathComponent == "Solo.cue")
+    #expect(games[0].core.lastPathComponent == "mesen_libretro_android.so")
+    // The same count the Mac and PC report for those two folders.
+    #expect(LibraryStats.scan(library).bySystem[.nes] == 2 && LibraryStats.scan(library).bySystem[.psx] == 2)
+}

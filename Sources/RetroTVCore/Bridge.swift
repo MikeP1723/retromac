@@ -11,6 +11,8 @@ import RetromacCore
 final class Session: @unchecked Sendable {
     let lock = NSLock()
     var service: TVService?
+    /// Where the games are: a folder per console.
+    var library: URL?
     /// Tests swap in a folder of files for the internet.
     var downloader: any Downloader = URLSessionDownloader()
 }
@@ -55,9 +57,11 @@ private func handle(_ object: [String: Any]) throws -> [String: Any] {
         } catch TVError.unsupportedProcessor {
             throw Refusal(message: "RetroTV needs a 64-bit TV box. This one is 32-bit.")
         }
-        return ["version": RetroPC.version, "systems": try systems()]
+        session.library = (object["library"] as? String).map { URL(filePath: $0) }
+        if let library = session.library { session.service?.prepare(library: library) }
+        return ["version": RetroPC.version, "systems": try systems(), "games": games()]
     case "state":
-        return ["systems": try systems()]
+        return ["systems": try systems(), "games": games()]
     case "install":
         guard let service = session.service else { throw Refusal(message: "RetroTV could not start.") }
         guard let system = (object["system"] as? String).flatMap(SystemID.init(rawValue:)) else {
@@ -68,7 +72,7 @@ private func handle(_ object: [String: Any]) throws -> [String: Any] {
         } catch {
             throw Refusal(message: "Couldn't get the \(system.displayName) emulator. Check the internet connection and try again.", detail: "\(error)")
         }
-        return ["systems": try systems()]
+        return ["systems": try systems(), "games": games()]
     default:
         throw Refusal(message: "RetroTV could not do that.")
     }
@@ -80,6 +84,13 @@ private func systems() throws -> [[String: Any]] {
         var out: [String: Any] = ["id": system.id.rawValue, "name": system.id.displayName, "installed": system.installed]
         if let core = system.core { out["core"] = core.path }
         return out
+    }
+}
+
+private func games() -> [[String: Any]] {
+    guard let service = session.service, let library = session.library else { return [] }
+    return service.games(in: library).map {
+        ["system": $0.system.rawValue, "name": $0.name, "path": $0.file.path, "core": $0.core.path]
     }
 }
 

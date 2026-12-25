@@ -1,23 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.petersoft.retrotv
 
+import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,11 +39,16 @@ import androidx.tv.material3.Text
 import java.io.File
 import kotlin.concurrent.thread
 
+/** Where the games are: a folder per console, in the app's own part of shared storage. */
+fun library(context: Context): File = File(context.getExternalFilesDir(null) ?: context.filesDir, "Library")
+
 /** What the home screen shows. `getting` is the console whose emulator is downloading. */
 data class HomeState(
     val systems: List<GameSystem> = emptyList(),
+    val games: List<Game> = emptyList(),
     val getting: String? = null,
     val message: String = "Starting…",
+    val ready: Boolean = false,
 )
 
 class MainActivity : ComponentActivity() {
@@ -37,14 +56,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { Home(state.value) }
+        setContent { Home(state.value, ::play) }
         thread { run() }
+    }
+
+    /** Games may have been added while RetroTV was in the background. */
+    override fun onResume() {
+        super.onResume()
+        if (!state.value.ready) return
+        thread {
+            val reply = ask(Requests.state())
+            if (reply.error == null) state.value = state.value.copy(systems = reply.systems, games = reply.games)
+        }
     }
 
     /** Starts the core, then downloads the emulator of every console that lacks one. */
     private fun run() {
         val started = try {
-            ask(Requests.start(resources().absolutePath, cacheDir.absolutePath, filesDir.absolutePath, Build.SUPPORTED_ABIS.first()))
+            ask(
+                Requests.start(
+                    resources().absolutePath, cacheDir.absolutePath, filesDir.absolutePath,
+                    Build.SUPPORTED_ABIS.first(), library(this).absolutePath,
+                ),
+            )
         } catch (error: UnsatisfiedLinkError) {
             Log.e("RetroTV", "core missing", error)
             state.value = HomeState(message = "This copy of RetroTV is incomplete. Install it again.")
@@ -54,14 +88,21 @@ class MainActivity : ComponentActivity() {
             state.value = HomeState(message = started.error)
             return
         }
-        var systems = started.systems
+        var latest = started
         var problem: String? = null
-        for (system in systems.filter { !it.installed }) {
-            state.value = HomeState(systems, system.id, "Getting emulators…")
+        for (system in started.systems.filter { !it.installed }) {
+            state.value = HomeState(latest.systems, latest.games, system.id, "Getting emulators…")
             val reply = ask(Requests.install(system.id))
-            if (reply.error != null) problem = reply.error else systems = reply.systems
+            if (reply.error != null) problem = reply.error else latest = reply
         }
-        state.value = HomeState(systems, null, problem ?: "Version ${started.version}")
+        state.value = HomeState(latest.systems, latest.games, null, problem ?: "Version ${started.version}", ready = true)
+    }
+
+    private fun play(game: Game) {
+        startActivity(
+            Intent(this, PlayerActivity::class.java)
+                .putExtra(PlayerActivity.CORE, game.core).putExtra(PlayerActivity.GAME, game.path),
+        )
     }
 
     private fun ask(request: String): Reply {
@@ -82,25 +123,63 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val background = Color(0xFF14101F)
+private val quiet = Color(0xFFB8B0D0)
+private val highlight = Color(0xFF3A2E5C)
+
 @Composable
-fun Home(state: HomeState) {
+fun Home(state: HomeState, play: (Game) -> Unit) {
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF14101F)),
-        verticalArrangement = Arrangement.Center,
+        Modifier.fillMaxSize().background(background).padding(horizontal = 64.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("RetroTV", color = Color.White, fontSize = 48.sp)
-        Spacer(Modifier.height(24.dp))
-        for (system in state.systems) {
-            Row {
-                Text(system.name, color = Color.White, fontSize = 20.sp)
-                Spacer(Modifier.width(16.dp))
-                Text(status(system, state.getting), color = Color(0xFFB8B0D0), fontSize = 20.sp)
+        Text("RetroTV", color = Color.White, fontSize = 40.sp)
+        Spacer(Modifier.height(20.dp))
+        if (state.games.isEmpty()) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                for (system in state.systems) {
+                    Row {
+                        Text(system.name, color = Color.White, fontSize = 20.sp)
+                        Spacer(Modifier.width(16.dp))
+                        Text(status(system, state.getting), color = quiet, fontSize = 20.sp)
+                    }
+                }
+                if (state.ready) {
+                    Spacer(Modifier.height(20.dp))
+                    Text("No games yet.", color = Color.White, fontSize = 20.sp)
+                }
+            }
+        } else {
+            val names = state.systems.associate { it.id to it.name }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                itemsIndexed(state.games) { index, game ->
+                    GameRow(game, names[game.system] ?: game.system, index == 0) { play(game) }
+                }
             }
         }
-        Spacer(Modifier.height(24.dp))
-        Text(state.message, color = Color(0xFFB8B0D0), fontSize = 18.sp)
+        Spacer(Modifier.height(16.dp))
+        Text(state.message, color = quiet, fontSize = 16.sp)
     }
+}
+
+/** One game. The first row takes the remote's focus when the list appears. */
+@Composable
+fun GameRow(game: Game, console: String, first: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    Row(
+        Modifier.fillMaxWidth()
+            .focusRequester(requester)
+            .onFocusChanged { focused = it.isFocused }
+            .background(if (focused) highlight else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(game.name, color = Color.White, fontSize = 22.sp)
+        Text(console, color = quiet, fontSize = 18.sp)
+    }
+    if (first) LaunchedEffect(Unit) { requester.requestFocus() }
 }
 
 fun status(system: GameSystem, getting: String?): String = when {

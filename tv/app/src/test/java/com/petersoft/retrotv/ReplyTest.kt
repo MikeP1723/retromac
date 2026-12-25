@@ -42,8 +42,29 @@ class ReplyTest {
     }
 
     @Test fun requestsNameWhatTheCoreNeeds() {
-        val start = JSONObject(Requests.start("/r", "/t", "/h", "arm64-v8a"))
-        assertEquals(listOf("start", "/r", "/t", "/h", "arm64-v8a"), listOf("method", "resources", "tmp", "home", "abi").map(start::getString))
+        val start = JSONObject(Requests.start("/r", "/t", "/h", "arm64-v8a", "/l"))
+        assertEquals(
+            listOf("start", "/r", "/t", "/h", "arm64-v8a", "/l"),
+            listOf("method", "resources", "tmp", "home", "abi", "library").map(start::getString),
+        )
+        assertEquals("state", JSONObject(Requests.state()).getString("method"))
         assertEquals("genesis", JSONObject(Requests.install("genesis")).getString("system"))
+    }
+
+    @Test fun readsTheGames() {
+        val game = """{"system":"nes","name":"Zelda","path":"/l/nes/Zelda.nes","core":"/c/mesen.so"}"""
+        val reply = Reply.parse("""{"ok":true,"systems":[$nes],"games":[$game]}""")
+        assertEquals(listOf(Game("nes", "Zelda", "/l/nes/Zelda.nes", "/c/mesen.so")), reply.games)
+        assertEquals(emptyList<Game>(), Reply.parse("""{"ok":true,"systems":[$nes]}""").games)
+    }
+
+    @Test fun thePlayerOpensNothingOutsideItsFolders() {
+        val folder = java.io.File("/data/library")
+        assertEquals("/data/library/nes/Zelda.nes", inside("/data/library/nes/Zelda.nes", folder))
+        assertEquals(null, inside("/data/library/../secrets/key", folder))
+        assertEquals(null, inside("/data/library-other/game.nes", folder))
+        assertEquals(null, inside("/data/library", folder))
+        assertEquals(null, inside(null, folder))
+        assertEquals(null, inside("/data/library/nes/Zelda.nes", null))
     }
 }

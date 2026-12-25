@@ -64,4 +64,29 @@ public struct TVService: Sendable {
         guard manifest.core(for: system) != nil else { throw TVError.unknownSystem(system.rawValue) }
         _ = try await Installer(manifest: manifest, paths: paths, downloader: downloader, runner: runner).install(systems: [system])
     }
+
+    public struct Game: Equatable, Sendable {
+        public var system: SystemID
+        /// The file's name without its extension: what the menu shows.
+        public var name: String
+        public var file: URL
+        public var core: URL
+    }
+
+    /// Makes a folder per console in `library`, so there is somewhere to copy games to.
+    public func prepare(library: URL) {
+        for core in manifest.cores {
+            try? FileManager.default.createDirectory(at: library.appending(path: core.system.rawValue), withIntermediateDirectories: true)
+        }
+    }
+
+    /// The games in `library` (retromac's layout: a folder per console) that RetroTV can play now, by name.
+    public func games(in library: URL) -> [Game] {
+        systems().flatMap { system -> [Game] in
+            guard let core = system.core else { return [] }
+            return LibraryStats.games(in: library.appending(path: system.id.rawValue))
+                .map { Game(system: system.id, name: $0.deletingPathExtension().lastPathComponent, file: $0, core: core) }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+    }
 }

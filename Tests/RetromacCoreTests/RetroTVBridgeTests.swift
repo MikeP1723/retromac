@@ -16,7 +16,11 @@ import RetromacCore
         session.downloader = host
         defer { session.downloader = URLSessionDownloader(); session.service = nil }
 
-        let started = try reply(["method": "start", "home": home.path, "abi": "x86_64"])
+        let library = home.appending(path: "Library")
+        try FileManager.default.createDirectory(at: library.appending(path: "nes"), withIntermediateDirectories: true)
+        try Data("rom".utf8).write(to: library.appending(path: "nes/Zelda.nes"))
+        let started = try reply(["method": "start", "home": home.path, "abi": "x86_64", "library": library.path])
+        #expect((started["games"] as? [Any])?.isEmpty == true)
         #expect(started["ok"] as? Bool == true)
         #expect(started["version"] as? String == RetroPC.version)
         let systems = try #require(started["systems"] as? [[String: Any]])
@@ -35,6 +39,10 @@ import RetromacCore
         let after = try #require(installed["systems"] as? [[String: Any]])
         #expect(after[0]["installed"] as? Bool == true)
         #expect((after[0]["core"] as? String)?.hasSuffix("/cores/mesen_libretro_android.so") == true)
+        let games = try #require(installed["games"] as? [[String: Any]])
+        #expect(games.count == 1 && games[0]["name"] as? String == "Zelda" && games[0]["system"] as? String == "nes")
+        #expect((games[0]["path"] as? String)?.hasSuffix("/Library/nes/Zelda.nes") == true)
+        #expect(games[0]["core"] as? String == after[0]["core"] as? String)
         let again = try #require(try reply(["method": "state"])["systems"] as? [[String: Any]])
         #expect(again.map { $0["installed"] as? Bool } == [true, false, false, false, false])
     }
