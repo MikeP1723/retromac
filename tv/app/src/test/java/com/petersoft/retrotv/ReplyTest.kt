@@ -105,4 +105,16 @@ class ReplyTest {
         )
         assertEquals(emptyList<String>(), otherMounts(java.io.File(storage, "missing"), emptyList()))
     }
+
+    @Test fun gamesSitUnderTheirConsoleWhichKeepsItsColour() {
+        val systems = listOf("nes", "snes", "genesis", "n64", "psx").map { GameSystem(it, it.uppercase(), true, "/c/$it.so") }
+        val zelda = Game("nes", "Zelda", "/l/nes/Zelda.nes", "/c/nes.so")
+        val crash = Game("psx", "Crash", "/l/psx/Crash.chd", "/c/psx.so")
+        val metroid = Game("nes", "Metroid", "/l/nes/Metroid.nes", "/c/nes.so")
+        assertEquals(
+            listOf(Line.Heading("NES", 0), Line.Entry(metroid), Line.Entry(zelda), Line.Heading("PSX", 0), Line.Entry(crash)),
+            lines(systems, listOf(metroid, zelda, crash)),
+        )
+        assertEquals(emptyList<Line>(), lines(systems, emptyList()))
+    }
 }

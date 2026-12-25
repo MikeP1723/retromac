@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,7 +35,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -137,61 +144,98 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val background = Color(0xFF14101F)
-private val quiet = Color(0xFFB8B0D0)
-private val highlight = Color(0xFF3A2E5C)
+// The Arcade Night look (docs/superpowers/specs/2026-12-13-arcade-ui-design.md): the pixel font for names
+// and titles, the system font for anything that is a sentence, consoles by name and colour, no artwork.
+private val night = Brush.radialGradient(listOf(Color(0xFF2B1D6B), Color(0xFF120C2A), Color(0xFF08061A)), radius = 1400f)
+private val panel = Color(0xFF1C1440)
+private val teal = Color(0xFF6BF5DC)
+private val pink = Color(0xFFF2607A)
+private val lavender = Color(0xFFB9A9FF)
+private val gold = Color(0xFFFFD166)
+private val text = Color(0xFFE9E6FF)
+private val consoleColours = listOf(teal, lavender, pink, gold)
+
+/** A line of the home list: a console's heading, or one of its games. */
+sealed class Line {
+    data class Heading(val name: String, val colour: Int) : Line()
+    data class Entry(val game: Game) : Line()
+}
+
+/** Games under their console's heading, consoles in the core's order, each keeping its colour (an index). */
+fun lines(systems: List<GameSystem>, games: List<Game>): List<Line> =
+    systems.withIndex().flatMap { (index, system) ->
+        val own = games.filter { it.system == system.id }
+        if (own.isEmpty()) emptyList() else listOf(Line.Heading(system.name, index % 4)) + own.map { Line.Entry(it) }
+    }
 
 @Composable
 fun Home(state: HomeState, play: (Game) -> Unit) {
+    val context = LocalContext.current
+    val pixel = remember { FontFamily(Font("PressStart2P-Regular.ttf", context.assets)) }
     Column(
-        Modifier.fillMaxSize().background(background).padding(horizontal = 64.dp, vertical = 40.dp),
+        Modifier.fillMaxSize().background(night).padding(horizontal = 64.dp, vertical = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("RetroTV", color = Color.White, fontSize = 40.sp)
-        Spacer(Modifier.height(20.dp))
+        Text(
+            "RETROTV", color = teal, fontSize = 30.sp, fontFamily = pixel,
+            style = TextStyle(shadow = Shadow(color = teal, blurRadius = 24f)),
+        )
+        Spacer(Modifier.height(24.dp))
         if (state.games.isEmpty()) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                for (system in state.systems) {
-                    Row {
-                        Text(system.name, color = Color.White, fontSize = 20.sp)
-                        Spacer(Modifier.width(16.dp))
-                        Text(status(system, state.getting), color = quiet, fontSize = 20.sp)
+                state.systems.forEachIndexed { index, system ->
+                    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(system.name.uppercase(), color = consoleColours[index % 4], fontSize = 13.sp, fontFamily = pixel)
+                        Spacer(Modifier.width(20.dp))
+                        Text(status(system, state.getting), color = lavender, fontSize = 18.sp)
                     }
                 }
                 if (state.ready) {
-                    Spacer(Modifier.height(20.dp))
-                    Text("No games yet.", color = Color.White, fontSize = 20.sp)
+                    Spacer(Modifier.height(28.dp))
+                    Text("INSERT GAMES", color = pink, fontSize = 16.sp, fontFamily = pixel)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Plug in a USB drive that holds your games. RetroTV looks for a folder per console: " +
+                            state.systems.joinToString(", ") { it.id } + ".",
+                        color = text, fontSize = 18.sp,
+                    )
                 }
             }
         } else {
-            val names = state.systems.associate { it.id to it.name }
+            val all = lines(state.systems, state.games)
+            val first = all.indexOfFirst { it is Line.Entry }
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                itemsIndexed(state.games) { index, game ->
-                    GameRow(game, names[game.system] ?: game.system, index == 0) { play(game) }
+                itemsIndexed(all) { index, line ->
+                    when (line) {
+                        is Line.Heading -> Text(
+                            line.name.uppercase(), color = consoleColours[line.colour], fontSize = 13.sp, fontFamily = pixel,
+                            modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+                        )
+                        is Line.Entry -> GameRow(line.game, index == first) { play(line.game) }
+                    }
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text(state.message, color = quiet, fontSize = 16.sp)
+        Text(state.message, color = lavender, fontSize = 15.sp)
     }
 }
 
-/** One game. The first row takes the remote's focus when the list appears. */
+/** One game. The first takes the remote's focus when the list appears. */
 @Composable
-fun GameRow(game: Game, console: String, first: Boolean, onClick: () -> Unit) {
+fun GameRow(game: Game, first: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
     Row(
         Modifier.fillMaxWidth()
             .focusRequester(requester)
             .onFocusChanged { focused = it.isFocused }
-            .background(if (focused) highlight else Color.Transparent)
+            .background(if (focused) panel else Color.Transparent)
+            .border(2.dp, if (focused) teal else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(game.name, color = Color.White, fontSize = 22.sp)
-        Text(console, color = quiet, fontSize = 18.sp)
+        Text(game.name, color = if (focused) Color.White else text, fontSize = 20.sp)
     }
     if (first) LaunchedEffect(Unit) { requester.requestFocus() }
 }
