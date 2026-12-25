@@ -55,7 +55,7 @@ Every decision below is Claude's unless marked. Nothing here is built beyond the
    - Install an APK from an app on Android TV 11 and record exactly what the user has to press.
    - Confirm ES-DE has no public Android download.
 1. **Skeleton (done):** `tv/` Gradle project, TV launcher entry and banner, CI job that builds a debug APK and runs unit tests.
-2. **Core and manifest:** `manifest-android.json`, core download and verification into private storage, the JNI core or the Kotlin port.
+2. **Core and manifest (done; the JNI core, reusing the installer):** `manifest-android.json`, core download and verification into private storage, the JNI core or the Kotlin port.
 3. **Play:** game browser over a local folder, launch into the embedded player, pause menu (resume, save, load, quit), controller mapping with the Mac's face-button policy.
 4. **Library sources:** USB drives and SMB shares; names and art.
 5. **Setup and settings:** first-run steps (choose consoles, find games), a look setting limited to what the player's filters can do.
