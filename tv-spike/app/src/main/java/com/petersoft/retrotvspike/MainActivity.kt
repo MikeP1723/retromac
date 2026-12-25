@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SPIKE. `am start -n com.petersoft.retrotvspike/.MainActivity --es mode play|swift|install`
+// SPIKE, for CI emulators only. `am start -n com.petersoft.retrotvspike/.MainActivity --es mode play|swift|install`
+// The mode is the only thing taken from the caller: the core name and the install address are fixed.
 package com.petersoft.retrotvspike
 
 import android.app.PendingIntent
@@ -53,9 +54,9 @@ class MainActivity : ComponentActivity() {
         thread {
             try {
                 when (mode) {
-                    "play" -> play(intent.getStringExtra("core") ?: "fceumm")
+                    "play" -> play("fceumm")
                     "swift" -> swift()
-                    "install" -> install(intent.getStringExtra("url") ?: "http://127.0.0.1:8000/dummy.apk")
+                    "install" -> install("http://127.0.0.1:8000/dummy.apk")
                 }
             } catch (problem: Throwable) {
                 say("FAILED $mode: $problem")
