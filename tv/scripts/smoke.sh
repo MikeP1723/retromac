@@ -15,7 +15,11 @@ grep 'core {' $out/log.txt | tail -1 > $out/last.txt
 ! grep -q '"installed":false' $out/last.txt && [ "$(grep -o '"installed":true' $out/last.txt | wc -l)" -eq 5 ] || exit 1
 
 # A game appears once it is in the console's folder; the remote's select button starts the first one.
-adb push tv/scripts/fixtures/green.nes /sdcard/Android/data/com.petersoft.retrotv/files/Library/nes/Green.nes
+# Only the app may write to its folder on Android 11, so the file goes in as the app.
+nes=/storage/emulated/0/Android/data/com.petersoft.retrotv/files/Library/nes
+adb push tv/scripts/fixtures/green.nes /data/local/tmp/Green.nes
+adb shell "cat /data/local/tmp/Green.nes | run-as com.petersoft.retrotv sh -c 'cat > $nes/Green.nes'"
+adb shell run-as com.petersoft.retrotv ls -la $nes
 adb shell am force-stop com.petersoft.retrotv
 adb logcat -c
 adb shell am start -n com.petersoft.retrotv/.MainActivity
@@ -29,9 +33,33 @@ cat $out/play.txt
 pixel=$(python3 tv/scripts/pixel.py $out/play.png); echo "centre pixel: $pixel"
 set -- $pixel
 grep -q 'RetroTV : playing .*Green.nes' $out/play.txt && [ "$2" -gt 150 ] && [ "$1" -lt 130 ] && [ "$3" -lt 130 ] || exit 1
-# Back leaves the game for the list.
+# Back pauses: Resume, Save, (Load once there is a save), Quit. Down then select is Save.
 adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb exec-out screencap -p > $out/menu.png
+adb shell input keyevent KEYCODE_DPAD_DOWN
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 4
+adb shell run-as com.petersoft.retrotv ls -la files/saves/nes | tee $out/saves.txt
+grep -q "Green.state" $out/saves.txt || exit 1
+# The game is running again. Pause, and now Load is third and Quit fourth.
+pixel=$(python3 tv/scripts/pixel.py <(adb exec-out screencap -p)); echo "after save: $pixel"
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input keyevent KEYCODE_DPAD_DOWN
+adb shell input keyevent KEYCODE_DPAD_DOWN
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 4
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb exec-out screencap -p > $out/menu-with-load.png
+adb shell input keyevent KEYCODE_DPAD_DOWN
+adb shell input keyevent KEYCODE_DPAD_DOWN
+adb shell input keyevent KEYCODE_DPAD_DOWN
+adb shell input keyevent KEYCODE_DPAD_CENTER
 sleep 4
 adb exec-out screencap -p > $out/back.png
+adb logcat -d | grep -E "RetroTV : player" | tee $out/player.txt
+grep -q "player Saved." $out/player.txt && grep -q "player Loaded." $out/player.txt || exit 1
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | tee $out/resumed.txt
 grep -q "com.petersoft.retrotv/.MainActivity" $out/resumed.txt

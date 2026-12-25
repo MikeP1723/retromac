@@ -101,7 +101,8 @@ class MainActivity : ComponentActivity() {
     private fun play(game: Game) {
         startActivity(
             Intent(this, PlayerActivity::class.java)
-                .putExtra(PlayerActivity.CORE, game.core).putExtra(PlayerActivity.GAME, game.path),
+                .putExtra(PlayerActivity.CORE, game.core).putExtra(PlayerActivity.GAME, game.path)
+                .putExtra(PlayerActivity.SYSTEM, game.system),
         )
     }
 

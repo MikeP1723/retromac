@@ -67,4 +67,11 @@ class ReplyTest {
         assertEquals(null, inside(null, folder))
         assertEquals(null, inside("/data/library/nes/Zelda.nes", null))
     }
+
+    @Test fun aGamesSavesSitBesideEachOtherUnderItsConsole() {
+        val saves = SaveFiles(java.io.File("/data/saves"), "psx", "/l/psx/Epic.m3u/Epic.m3u")
+        assertEquals("/data/saves/psx/Epic.srm", saves.battery.path)
+        assertEquals("/data/saves/psx/Epic.state", saves.state.path)
+        assertEquals("/data/saves/nes/Zelda (USA).srm", SaveFiles(java.io.File("/data/saves"), "nes", "/l/nes/Zelda (USA).nes").battery.path)
+    }
 }
