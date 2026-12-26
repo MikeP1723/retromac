@@ -67,9 +67,16 @@ jobs:
   # the release the Mac job made. Skipped quietly until the signing key's secrets exist.
   tv:
     uses: ./.github/workflows/tv.yml
+    permissions:
+      contents: read
     with:
       release: true
-    secrets: inherit
+    # Only the four it needs, by name.
+    secrets:
+      RETROTV_KEYSTORE_BASE64: ${{ secrets.RETROTV_KEYSTORE_BASE64 }}
+      RETROTV_KEYSTORE_PASSWORD: ${{ secrets.RETROTV_KEYSTORE_PASSWORD }}
+      RETROTV_KEY_ALIAS: ${{ secrets.RETROTV_KEY_ALIAS }}
+      RETROTV_KEY_PASSWORD: ${{ secrets.RETROTV_KEY_PASSWORD }}
   tv-publish:
     needs: [release, tv]
     runs-on: macos-latest
