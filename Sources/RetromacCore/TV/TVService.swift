@@ -94,6 +94,10 @@ public struct TVService: Sendable {
             guard let installed = state.cores[core.id], let entry = index.entries["\(core.file).zip"],
                   entry.crc32 != installed.crc32 else { continue }
             let staged = try await installer.stageCore(core, in: tmp)
+            // Not the build the list names (a damaged download, or a rebuild in between): the installed
+            // core stays, and the next check tries again. A consistency check, not proof of origin: the
+            // list and the file come from the same server.
+            guard staged.crc32 == entry.crc32 else { continue }
             let target = paths.retroarchCores.appending(path: core.file)
             if rename(staged.dylib.path, target.path) != 0 {
                 // Not on the same disk as the temporary folder: a copy, then the same one-step swap.

@@ -119,7 +119,13 @@ import Testing
 
     // libretro rebuilt the SNES core: its file changes, the NES one doesn't.
     host.serve(try makeCoreZip(in: home, name: snes.file, bytes: "newer build"), at: snes.url)
+    // A download that isn't the build the list names is not installed.
     try serveIndex(["2026-12-25 \(nesCRC) \(nes.file).zip", "2026-12-26 0badf00d \(snes.file).zip"])
+    #expect(try await service.updateCores() == [])
+    #expect(try InstallState.load(from: service.paths.state) == before)
+    let newer = home.appending(path: "newer")
+    try Data("newer build".utf8).write(to: newer)
+    try serveIndex(["2026-12-25 \(nesCRC) \(nes.file).zip", "2026-12-26 \(try CRC32.hex(of: newer)) \(snes.file).zip"])
     #expect(try await service.updateCores() == [.snes])
     let after = try InstallState.load(from: service.paths.state)
     #expect(after.cores[nes.id] == before.cores[nes.id])
