@@ -9,11 +9,11 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,23 +25,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -51,15 +42,22 @@ import kotlin.concurrent.thread
 /** RetroTV's own games folder. Games usually come from a drive instead: see `volumes`. */
 fun library(context: Context): File = File(context.getExternalFilesDir(null) ?: context.filesDir, "Library")
 
+fun mayReadDrives(context: Context): Boolean =
+    context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
 /** The storage the app may look for libraries on, once the user has allowed it; none before. */
 fun volumes(context: Context): List<String> =
-    if (context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) emptyList()
+    if (!mayReadDrives(context)) emptyList()
     else volumeRoots(context.getExternalFilesDirs(null).map { it?.absolutePath }).let { it + otherMounts(File("/storage"), it) }
 
-/** What the home screen shows. `getting` is the console whose emulator is downloading. */
+/**
+ * What the screens show. `getting` is the console whose emulator is downloading; `libraries` are the games
+ * folders found on drives; `ready` is false while the core is starting or downloading.
+ */
 data class HomeState(
     val systems: List<GameSystem> = emptyList(),
     val games: List<Game> = emptyList(),
+    val libraries: List<String> = emptyList(),
     val getting: String? = null,
     val message: String = "Starting…",
     val ready: Boolean = false,
@@ -67,24 +65,41 @@ data class HomeState(
 
 class MainActivity : ComponentActivity() {
     private val state = mutableStateOf(HomeState())
+    private val look = mutableStateOf(Look.TV)
+    private val allowed = mutableStateOf(false)
+    private var version = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { Home(state.value, ::play) }
+        look.value = savedLook(this)
+        allowed.value = mayReadDrives(this)
+        setContent { App(state.value, look.value, allowed.value, ::play, ::retry, ::choose, ::allow) }
         // Asked once, at first start: without it only RetroTV's own folder is read.
-        if (savedInstanceState == null && checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 1)
-        }
+        if (savedInstanceState == null && !allowed.value) allow()
         thread { run() }
     }
 
-    /** Games may have been added while RetroTV was in the background. */
+    /** Games may have been added, or the look changed from a game's pause menu, while RetroTV was behind. */
     override fun onResume() {
         super.onResume()
+        look.value = savedLook(this)
+        allowed.value = mayReadDrives(this)
+        refresh()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        allowed.value = mayReadDrives(this)
+        refresh()
+    }
+
+    private fun refresh() {
         if (!state.value.ready) return
         thread {
             val reply = ask(Requests.state(volumes(this)))
-            if (reply.error == null) state.value = state.value.copy(systems = reply.systems, games = reply.games)
+            if (reply.error == null && state.value.ready) {
+                state.value = state.value.copy(systems = reply.systems, games = reply.games, libraries = reply.libraries)
+            }
         }
     }
 
@@ -106,17 +121,39 @@ class MainActivity : ComponentActivity() {
             state.value = HomeState(message = started.error)
             return
         }
-        var latest = started
+        version = started.version.orEmpty()
+        getEmulators(started)
+    }
+
+    private fun getEmulators(from: Reply) {
+        var latest = from
         var problem: String? = null
-        for (system in started.systems.filter { !it.installed }) {
-            state.value = HomeState(latest.systems, latest.games, system.id, "Getting emulators…")
+        for (system in from.systems.filter { !it.installed }) {
+            state.value = HomeState(latest.systems, latest.games, latest.libraries, system.id, "Getting emulators…")
             val reply = ask(Requests.install(system.id))
             if (reply.error != null) problem = reply.error else latest = reply
         }
         // The user may have allowed storage, or plugged a drive in, while the emulators were downloading.
         ask(Requests.state(volumes(this))).takeIf { it.error == null }?.let { latest = it }
-        state.value = HomeState(latest.systems, latest.games, null, problem ?: "Version ${started.version}", ready = true)
+        state.value = HomeState(latest.systems, latest.games, latest.libraries, null, problem ?: "Version $version", ready = true)
     }
+
+    /** Tries again for the emulators that did not arrive, say because the box was offline. */
+    private fun retry() {
+        if (!state.value.ready) return
+        state.value = state.value.copy(ready = false, message = "Getting emulators…")
+        thread {
+            val now = ask(Requests.state(volumes(this)))
+            if (now.error == null) getEmulators(now) else state.value = state.value.copy(ready = true, message = now.error)
+        }
+    }
+
+    private fun choose(chosen: Look) {
+        saveLook(this, chosen)
+        look.value = chosen
+    }
+
+    private fun allow() = requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 1)
 
     private fun play(game: Game) {
         startActivity(
@@ -144,17 +181,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// The Arcade Night look (docs/superpowers/specs/2026-12-13-arcade-ui-design.md): the pixel font for names
-// and titles, the system font for anything that is a sentence, consoles by name and colour, no artwork.
-private val night = Brush.radialGradient(listOf(Color(0xFF2B1D6B), Color(0xFF120C2A), Color(0xFF08061A)), radius = 1400f)
-private val panel = Color(0xFF1C1440)
-private val teal = Color(0xFF6BF5DC)
-private val pink = Color(0xFFF2607A)
-private val lavender = Color(0xFFB9A9FF)
-private val gold = Color(0xFFFFD166)
-private val text = Color(0xFFE9E6FF)
-private val consoleColours = listOf(teal, lavender, pink, gold)
-
 /** A line of the home list: a console's heading, or one of its games. */
 sealed class Line {
     data class Heading(val name: String, val colour: Int) : Line()
@@ -168,18 +194,35 @@ fun lines(systems: List<GameSystem>, games: List<Game>): List<Line> =
         if (own.isEmpty()) emptyList() else listOf(Line.Heading(system.name, index % 4)) + own.map { Line.Entry(it) }
     }
 
+/** The home screen, or the settings screen over it. */
 @Composable
-fun Home(state: HomeState, play: (Game) -> Unit) {
-    val context = LocalContext.current
-    val pixel = remember { FontFamily(Font("PressStart2P-Regular.ttf", context.assets)) }
+fun App(
+    state: HomeState, look: Look, allowed: Boolean,
+    play: (Game) -> Unit, retry: () -> Unit, choose: (Look) -> Unit, allow: () -> Unit,
+) {
+    var settings by remember { mutableStateOf(false) }
+    if (settings) Settings(state, look, allowed, choose, allow) { settings = false }
+    else Home(state, play, retry) { settings = true }
+}
+
+@Composable
+fun Home(state: HomeState, play: (Game) -> Unit, retry: () -> Unit, settings: () -> Unit) {
+    val pixel = pixelFont()
     Column(
         Modifier.fillMaxSize().background(night).padding(horizontal = 64.dp, vertical = 36.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            "RETROTV", color = teal, fontSize = 30.sp, fontFamily = pixel,
-            style = TextStyle(shadow = Shadow(color = teal, blurRadius = 24f)),
-        )
+        Box(Modifier.fillMaxWidth()) {
+            Text(
+                "RETROTV", color = teal, fontSize = 30.sp, fontFamily = pixel, modifier = Modifier.align(Alignment.Center),
+                style = TextStyle(shadow = Shadow(color = teal, blurRadius = 24f)),
+            )
+            Row(Modifier.align(Alignment.CenterEnd)) {
+                // Shown when an emulator did not arrive, say because the box was offline.
+                if (state.ready && state.systems.any { !it.installed }) MenuRow("TRY AGAIN", false, family = pixel, onClick = retry)
+                MenuRow("SETTINGS", state.games.isEmpty(), family = pixel, onClick = settings)
+            }
+        }
         Spacer(Modifier.height(24.dp))
         if (state.games.isEmpty()) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
@@ -197,7 +240,7 @@ fun Home(state: HomeState, play: (Game) -> Unit) {
                     Text(
                         "Plug in a USB drive that holds your games. RetroTV looks for a folder per console: " +
                             state.systems.joinToString(", ") { it.id } + ".",
-                        color = text, fontSize = 18.sp,
+                        color = ink, fontSize = 18.sp,
                     )
                 }
             }
@@ -211,7 +254,7 @@ fun Home(state: HomeState, play: (Game) -> Unit) {
                             line.name.uppercase(), color = consoleColours[line.colour], fontSize = 13.sp, fontFamily = pixel,
                             modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
                         )
-                        is Line.Entry -> GameRow(line.game, index == first) { play(line.game) }
+                        is Line.Entry -> MenuRow(line.game.name, index == first, Modifier.fillMaxWidth()) { play(line.game) }
                     }
                 }
             }
@@ -221,23 +264,55 @@ fun Home(state: HomeState, play: (Game) -> Unit) {
     }
 }
 
-/** One game. The first takes the remote's focus when the list appears. */
+/** The look, and what RetroTV has: its emulators and the games folders it found. Back returns home. */
 @Composable
-fun GameRow(game: Game, first: Boolean, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val requester = remember { FocusRequester() }
-    Row(
-        Modifier.fillMaxWidth()
-            .focusRequester(requester)
-            .onFocusChanged { focused = it.isFocused }
-            .background(if (focused) panel else Color.Transparent)
-            .border(2.dp, if (focused) teal else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-    ) {
-        Text(game.name, color = if (focused) Color.White else text, fontSize = 20.sp)
+fun Settings(state: HomeState, look: Look, allowed: Boolean, choose: (Look) -> Unit, allow: () -> Unit, back: () -> Unit) {
+    BackHandler(onBack = back)
+    val pixel = pixelFont()
+    Column(Modifier.fillMaxSize().background(night).padding(horizontal = 64.dp, vertical = 36.dp)) {
+        Text(
+            "SETTINGS", color = teal, fontSize = 30.sp, fontFamily = pixel, modifier = Modifier.align(Alignment.CenterHorizontally),
+            style = TextStyle(shadow = Shadow(color = teal, blurRadius = 24f)),
+        )
+        Spacer(Modifier.height(24.dp))
+        Row(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f)) {
+                Text("LOOK", color = lavender, fontSize = 13.sp, fontFamily = pixel, modifier = Modifier.padding(bottom = 8.dp))
+                Look.entries.forEach { each ->
+                    MenuRow((if (each == look) "● " else "○ ") + each.label, each == look, Modifier.fillMaxWidth()) { choose(each) }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(look.about, color = ink, fontSize = 16.sp)
+            }
+            Spacer(Modifier.width(48.dp))
+            Column(Modifier.weight(1f)) {
+                Text("CONSOLES", color = teal, fontSize = 13.sp, fontFamily = pixel, modifier = Modifier.padding(bottom = 8.dp))
+                state.systems.forEach { system ->
+                    Text("${system.name}: ${status(system, state.getting)}", color = ink, fontSize = 16.sp, modifier = Modifier.padding(vertical = 2.dp))
+                }
+                Spacer(Modifier.height(24.dp))
+                Text("GAMES", color = pink, fontSize = 13.sp, fontFamily = pixel, modifier = Modifier.padding(bottom = 8.dp))
+                when {
+                    !allowed -> {
+                        Text(
+                            "RetroTV isn't allowed to look on drives yet. If Allow does nothing, turn it on in the TV's " +
+                                "settings: Apps, RetroTV, Permissions.",
+                            color = ink, fontSize = 16.sp,
+                        )
+                        MenuRow("Allow", false, onClick = allow)
+                    }
+                    state.libraries.isEmpty() -> Text(
+                        "No games folder found yet. Plug in a USB drive with a folder per console: " +
+                            state.systems.joinToString(", ") { it.id } + ".",
+                        color = ink, fontSize = 16.sp,
+                    )
+                    else -> state.libraries.forEach { Text(place(it), color = ink, fontSize = 16.sp, modifier = Modifier.padding(vertical = 2.dp)) }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(state.message, color = lavender, fontSize = 15.sp)
     }
-    if (first) LaunchedEffect(Unit) { requester.requestFocus() }
 }
 
 fun status(system: GameSystem, getting: String?): String = when {

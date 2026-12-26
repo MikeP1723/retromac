@@ -63,9 +63,9 @@ private func handle(_ object: [String: Any]) throws -> [String: Any] {
         }
         session.library = (object["library"] as? String).map { URL(filePath: $0) }
         if let library = session.library { session.service?.prepare(library: library) }
-        return ["version": RetroPC.version, "systems": try systems(), "games": games()]
+        return ["version": RetroPC.version, "systems": try systems(), "games": games(), "libraries": libraries()]
     case "state":
-        return ["systems": try systems(), "games": games()]
+        return ["systems": try systems(), "games": games(), "libraries": libraries()]
     case "install":
         guard let service = session.service else { throw Refusal(message: "RetroTV could not start.") }
         guard let system = (object["system"] as? String).flatMap(SystemID.init(rawValue:)) else {
@@ -76,7 +76,7 @@ private func handle(_ object: [String: Any]) throws -> [String: Any] {
         } catch {
             throw Refusal(message: "Couldn't get the \(system.displayName) emulator. Check the internet connection and try again.", detail: "\(error)")
         }
-        return ["systems": try systems(), "games": games()]
+        return ["systems": try systems(), "games": games(), "libraries": libraries()]
     default:
         throw Refusal(message: "RetroTV could not do that.")
     }
@@ -89,6 +89,11 @@ private func systems() throws -> [[String: Any]] {
         if let core = system.core { out["core"] = core.path }
         return out
     }
+}
+
+/// The games folders found on drives, for the settings screen to name.
+private func libraries() -> [String] {
+    session.service?.libraries(on: session.volumes).map(\.path) ?? []
 }
 
 private func games() -> [[String: Any]] {

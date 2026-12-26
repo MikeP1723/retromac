@@ -22,6 +22,8 @@ data class Reply(
     val version: String?,
     val error: String?,
     val games: List<Game> = emptyList(),
+    /** The games folders found on drives. */
+    val libraries: List<String> = emptyList(),
 ) {
     companion object {
         const val BROKEN = "RetroTV could not start."
@@ -42,7 +44,9 @@ data class Reply(
                 val game = found!!.getJSONObject(index)
                 Game(game.getString("system"), game.getString("name"), game.getString("path"), game.getString("core"))
             }
-            Reply(systems, if (json.has("version")) json.getString("version") else null, null, games)
+            val folders = json.optJSONArray("libraries")
+            val libraries = (0 until (folders?.length() ?: 0)).map { folders!!.getString(it) }
+            Reply(systems, if (json.has("version")) json.getString("version") else null, null, games, libraries)
         }.getOrElse { Reply(emptyList(), null, BROKEN) }
     }
 }

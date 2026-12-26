@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Prints the centre pixel of an 8-bit RGB or RGBA PNG as 'r g b'. No libraries beyond Python's own."""
+"""Prints the colour at the centre of an 8-bit RGB or RGBA PNG as 'r g b': the average of a strip 41 pixels
+tall, since the Old TV look draws dark lines across the picture. No libraries beyond Python's own."""
 import struct, sys, zlib
 
 data = open(sys.argv[1], "rb").read()
@@ -14,7 +15,8 @@ width, height, depth, colour = header[:4]
 assert depth == 8 and colour in (2, 6), "only 8-bit RGB or RGBA"
 bpp = 3 if colour == 2 else 4
 raw, stride = zlib.decompress(b"".join(chunks)), width * bpp
-previous, target = bytearray(stride), height // 2
+previous, target, strip = bytearray(stride), height // 2 + 20, []
+x = (width // 2) * bpp
 for row in range(target + 1):
     start = row * (stride + 1)
     kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
@@ -29,5 +31,5 @@ for row in range(target + 1):
             a, b, c = abs(p - left), abs(p - up), abs(p - corner)
             line[i] = (line[i] + (left if a <= b and a <= c else up if b <= c else corner)) & 255
     previous = line
-x = (width // 2) * bpp
-print(previous[x], previous[x + 1], previous[x + 2])
+    if row >= target - 40: strip.append(line[x:x + 3])
+print(*(sum(pixel[i] for pixel in strip) // len(strip) for i in range(3)))

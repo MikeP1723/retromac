@@ -26,7 +26,19 @@ adb shell am start -n com.petersoft.retrotv/.MainActivity
 sleep 12
 adb exec-out screencap -p > $out/games.png
 # The emulator is a phone, which starts in touch mode: its first key press only leaves that mode. A TV has none.
+# Settings sits above the list: up reaches it, and select opens it. Back returns to the games.
 adb shell input keyevent KEYCODE_DPAD_UP
+sleep 1
+adb shell input keyevent KEYCODE_DPAD_UP
+sleep 1
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 3
+adb exec-out screencap -p > $out/settings.png
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+# Wherever the focus was, down twice ends on the only game.
+adb shell input keyevent KEYCODE_DPAD_DOWN
+adb shell input keyevent KEYCODE_DPAD_DOWN
 sleep 1
 adb shell input keyevent KEYCODE_DPAD_CENTER
 sleep 20
@@ -35,8 +47,9 @@ adb logcat -d -b all | grep -E "RetroTV|libretrodroid|Libretro|SwiftRuntime|Fata
 tail -40 $out/play.txt
 pixel=$(python3 tv/scripts/pixel.py $out/play.png); echo "centre pixel: $pixel"
 set -- $pixel
-grep -q 'RetroTV : playing .*Green.nes' $out/play.txt && [ "$2" -gt 150 ] && [ "$1" -lt 130 ] && [ "$3" -lt 130 ] || exit 1
-# Back pauses: Resume, Save, (Load once there is a save), Quit. Down then select is Save.
+# Green, whatever the look does to its brightness.
+grep -q 'RetroTV : playing .*Green.nes' $out/play.txt && [ "$2" -gt 80 ] && [ "$2" -gt $(($1 * 2)) ] && [ "$2" -gt $(($3 * 2)) ] || exit 1
+# Back pauses: Resume, Save, (Load once there is a save), Look, Quit. Down then select is Save.
 adb shell input keyevent KEYCODE_BACK
 sleep 3
 adb exec-out screencap -p > $out/menu.png
@@ -45,7 +58,7 @@ adb shell input keyevent KEYCODE_DPAD_CENTER
 sleep 4
 adb shell run-as com.petersoft.retrotv ls -la files/saves/nes | tee $out/saves.txt
 grep -q "Green.state" $out/saves.txt || exit 1
-# The game is running again. Pause, and now Load is third and Quit fourth.
+# The game is running again. Pause, and now Load is third, the look fourth and Quit fifth.
 pixel=$(python3 tv/scripts/pixel.py <(adb exec-out screencap -p)); echo "after save: $pixel"
 adb shell input keyevent KEYCODE_BACK
 sleep 3
@@ -56,8 +69,15 @@ sleep 4
 adb shell input keyevent KEYCODE_BACK
 sleep 3
 adb exec-out screencap -p > $out/menu-with-load.png
+# The look line moves to the next look and stays in the menu; one more down is Quit.
 adb shell input keyevent KEYCODE_DPAD_DOWN
 adb shell input keyevent KEYCODE_DPAD_DOWN
+adb shell input keyevent KEYCODE_DPAD_DOWN
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 2
+adb exec-out screencap -p > $out/menu-look.png
+adb shell run-as com.petersoft.retrotv cat shared_prefs/settings.xml | tee $out/settings.xml
+grep -q 'SHARP' $out/settings.xml || exit 1
 adb shell input keyevent KEYCODE_DPAD_DOWN
 adb shell input keyevent KEYCODE_DPAD_CENTER
 sleep 4

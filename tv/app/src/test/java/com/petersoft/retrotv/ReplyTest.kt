@@ -117,4 +117,37 @@ class ReplyTest {
         )
         assertEquals(emptyList<Line>(), lines(systems, emptyList()))
     }
+
+    @Test fun readsTheGamesFoldersFound() {
+        val reply = Reply.parse("""{"ok":true,"systems":[$nes],"libraries":["/storage/1A2B-3C4D/Games"]}""")
+        assertEquals(listOf("/storage/1A2B-3C4D/Games"), reply.libraries)
+        assertEquals(emptyList<String>(), Reply.parse("""{"ok":true,"systems":[$nes]}""").libraries)
+    }
+
+    @Test fun aGamesFolderIsNamedByWhereItIs() {
+        assertEquals("Drive › Games", place("/storage/1A2B-3C4D/Games"))
+        assertEquals("Drive", place("/storage/1A2B-3C4D"))
+        assertEquals("This box › Games", place("/storage/emulated/0/Games"))
+        assertEquals("This box", place("/storage/emulated/0"))
+        assertEquals("Drive › media › Games", place("/storage/NAS/media/Games"))
+    }
+
+    @Test fun theLookIsOldTVUntilAnotherIsChosen() {
+        assertEquals(Look.TV, Look.named(null))
+        assertEquals(Look.TV, Look.named("gone"))
+        assertEquals(Look.SHARP, Look.named("SHARP"))
+        assertEquals(listOf(Look.SHARP, Look.SMOOTH, Look.TV), Look.entries.map { it.next() })
+    }
+
+    @Test fun thePauseMenuOffersLoadOnlyOnceThereIsASave() {
+        assertEquals(listOf("Resume", "Save", "Look: Old TV", "Quit"), pauseChoices(false, Look.TV))
+        assertEquals(listOf("Resume", "Save", "Load", "Look: Sharp pixels", "Quit"), pauseChoices(true, Look.SHARP))
+    }
+
+    @Test fun thePauseMenuStopsAtItsEnds() {
+        assertEquals(1, step(0, 4, 1))
+        assertEquals(0, step(0, 4, -1))
+        assertEquals(3, step(3, 4, 1))
+        assertEquals(2, step(3, 4, -1))
+    }
 }
