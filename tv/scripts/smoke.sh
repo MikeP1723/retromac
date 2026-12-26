@@ -133,9 +133,10 @@ sleep 12
 for key in DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_CENTER; do adb shell input keyevent KEYCODE_$key; sleep 1; done
 sleep 15
 adb exec-out screencap -p > $out/dolphin-play.png
-adb logcat -d | grep -E "RetroTV *: handing|dolphinemu|Dolphin" | cut -c1-300 | tail -40 | tee $out/dolphin-play.txt
+adb logcat -d | grep -E "RetroTV *: handing|START .*dolphinemu" | cut -c1-300 | tee $out/dolphin-play.txt
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | tee $out/dolphin-resumed.txt
-grep -q "RetroTV *: handing .*Disc.iso to org.dolphinemu.dolphinemu" $out/dolphin-play.txt && grep -q "org.dolphinemu.dolphinemu" $out/dolphin-resumed.txt || exit 1
+# Dolphin's own game screen is in front: it took the game RetroTV lent it (and will say noise is no game).
+grep -q "RetroTV *: handing .*Disc.iso to org.dolphinemu.dolphinemu" $out/dolphin-play.txt && grep -q "org.dolphinemu.dolphinemu/.activities.EmulationActivity" $out/dolphin-resumed.txt || exit 1
 adb shell am force-stop org.dolphinemu.dolphinemu
 
 # No test games exist for the other consoles, but each core must at least start inside the player: the NES
