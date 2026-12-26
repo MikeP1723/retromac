@@ -24,7 +24,8 @@ import RetromacCore
         #expect(started["ok"] as? Bool == true)
         #expect(started["version"] as? String == RetroPC.version)
         let systems = try #require(started["systems"] as? [[String: Any]])
-        #expect(systems.map { $0["id"] as? String } == ["nes", "snes", "genesis", "n64", "psx"])
+        #expect(systems.map { $0["id"] as? String } == ["nes", "snes", "genesis", "n64", "psx", "gc", "wii"])
+        #expect(systems[5]["app"] as? String == "org.dolphinemu.dolphinemu" && systems[5]["core"] == nil)
         #expect(systems[0]["name"] as? String == "Nintendo Entertainment System")
         #expect(systems.allSatisfy { $0["installed"] as? Bool == false })
 
@@ -53,7 +54,12 @@ import RetromacCore
         #expect(plugged.map { $0["name"] as? String } == ["Metroid", "Zelda"])
         #expect((try reply(["method": "state", "volumes": [String]()])["games"] as? [Any])?.count == 1)
         let again = try #require(try reply(["method": "state"])["systems"] as? [[String: Any]])
-        #expect(again.map { $0["installed"] as? Bool } == [true, false, false, false, false])
+        #expect(again.map { $0["installed"] as? Bool } == [true, false, false, false, false, false, false])
+        // The Android side says Dolphin is on the box.
+        let withDolphin = try #require(try reply(["method": "state", "packages": ["org.dolphinemu.dolphinemu"]])["systems"] as? [[String: Any]])
+        #expect(withDolphin.map { $0["installed"] as? Bool } == [true, false, false, false, false, true, true])
+        #expect(try reply(["method": "fetch", "system": "nes"])["error"] as? String == "RetroTV doesn't know that console.")
+        #expect(try reply(["method": "fetch", "system": "gc"])["error"] as? String == "Couldn't download Dolphin. Check the internet connection and try again.")
     }
 
     @Test func a32BitBoxIsToldSo() throws {

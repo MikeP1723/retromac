@@ -1,5 +1,20 @@
 {
-  "apps": [],
+  "apps": [
+    {
+      "appName": "org.dolphinemu.dolphinemu",
+      "arch": "universal",
+      "id": "dolphin",
+      "license": "GPL-2.0-or-later",
+      "rosetta": false,
+      "sha256": "c41f8682a519d14db6c7b145eb5765b9e716389d6b685325e5705d0c178acc01",
+      "systems": [
+        "gc",
+        "wii"
+      ],
+      "url": "https://dl.dolphin-emu.org/releases/2609/dolphin-2609.apk",
+      "version": "2609"
+    }
+  ],
   "assets": [],
   "cores": [
     {

@@ -10,11 +10,17 @@ object Core {
     external fun handle(request: String): String
 }
 
-/** A console RetroTV can play. `core` is its emulator's file once downloaded. */
-data class GameSystem(val id: String, val name: String, val installed: Boolean, val core: String?)
+/** GameCube and Wii games are played by this separate app, which Android installs when the user agrees. */
+const val DOLPHIN = "org.dolphinemu.dolphinemu"
 
-/** A game in the library, with the emulator file that plays it. */
-data class Game(val system: String, val name: String, val path: String, val core: String)
+/**
+ * A console RetroTV can play. `core` is its emulator's file once downloaded; `app` is the package of the
+ * separate app that plays it instead, when one does.
+ */
+data class GameSystem(val id: String, val name: String, val installed: Boolean, val core: String?, val app: String? = null)
+
+/** A game in the library, with the emulator file that plays it, or the app that does. */
+data class Game(val system: String, val name: String, val path: String, val core: String?, val app: String? = null)
 
 /** The core's answer: the consoles and games, or what to tell the user. */
 data class Reply(
@@ -24,6 +30,8 @@ data class Reply(
     val games: List<Game> = emptyList(),
     /** The games folders found on drives. */
     val libraries: List<String> = emptyList(),
+    /** After `fetch`: the downloaded installer file. */
+    val apk: String? = null,
 ) {
     companion object {
         const val BROKEN = "RetroTV could not start."
@@ -37,28 +45,42 @@ data class Reply(
                 GameSystem(
                     system.getString("id"), system.getString("name"), system.getBoolean("installed"),
                     if (system.has("core")) system.getString("core") else null,
+                    if (system.has("app")) system.getString("app") else null,
                 )
             }
             val found = json.optJSONArray("games")
             val games = (0 until (found?.length() ?: 0)).map { index ->
                 val game = found!!.getJSONObject(index)
-                Game(game.getString("system"), game.getString("name"), game.getString("path"), game.getString("core"))
+                Game(
+                    game.getString("system"), game.getString("name"), game.getString("path"),
+                    if (game.has("core")) game.getString("core") else null, if (game.has("app")) game.getString("app") else null,
+                )
             }
             val folders = json.optJSONArray("libraries")
             val libraries = (0 until (folders?.length() ?: 0)).map { folders!!.getString(it) }
-            Reply(systems, if (json.has("version")) json.getString("version") else null, null, games, libraries)
+            Reply(
+                systems, if (json.has("version")) json.getString("version") else null, null, games, libraries,
+                json.optString("apk").takeIf { it.isNotEmpty() },
+            )
         }.getOrElse { Reply(emptyList(), null, BROKEN) }
     }
 }
 
 object Requests {
-    fun start(resources: String, tmp: String, home: String, abi: String, library: String, volumes: List<String>): String =
+    fun start(
+        resources: String, tmp: String, home: String, abi: String, library: String, volumes: List<String>,
+        packages: List<String> = emptyList(),
+    ): String =
         JSONObject().put("method", "start").put("resources", resources).put("tmp", tmp)
-            .put("home", home).put("abi", abi).put("library", library).put("volumes", JSONArray(volumes)).toString()
+            .put("home", home).put("abi", abi).put("library", library).put("volumes", JSONArray(volumes))
+            .put("packages", JSONArray(packages)).toString()
 
-    /** `volumes` is what is plugged in now: drives come and go. */
-    fun state(volumes: List<String>): String =
-        JSONObject().put("method", "state").put("volumes", JSONArray(volumes)).toString()
+    /** `volumes` is what is plugged in now: drives come and go. `packages` are the player apps on the box. */
+    fun state(volumes: List<String>, packages: List<String> = emptyList()): String =
+        JSONObject().put("method", "state").put("volumes", JSONArray(volumes)).put("packages", JSONArray(packages)).toString()
+
+    /** Downloads the installer file of the app that plays `system`. */
+    fun fetch(system: String): String = JSONObject().put("method", "fetch").put("system", system).toString()
 
     /** Fetches again the emulators libretro has rebuilt. */
     fun update(): String = JSONObject().put("method", "update").toString()

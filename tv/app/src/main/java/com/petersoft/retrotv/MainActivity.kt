@@ -68,12 +68,20 @@ class MainActivity : ComponentActivity() {
     private val look = mutableStateOf(Look.TV)
     private val allowed = mutableStateOf(false)
     private var version = ""
+    /** The GameCube or Wii game chosen while Dolphin isn't installed: its screen is showing. */
+    private val wanted = mutableStateOf<Game?>(null)
+    private val note = mutableStateOf("")
+    private var fetching = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         look.value = savedLook(this)
         allowed.value = mayReadDrives(this)
-        setContent { App(state.value, look.value, allowed.value, ::play, ::retry, ::choose, ::allow) }
+        setContent {
+            val missing = wanted.value
+            if (missing == null) App(state.value, look.value, allowed.value, ::play, ::retry, ::choose, ::allow)
+            else GetApp(state.value.systems.firstOrNull { it.id == missing.system }?.name ?: "These", note.value, ::getApp) { wanted.value = null }
+        }
         // Asked once, at first start: without it only RetroTV's own folder is read.
         if (savedInstanceState == null && !allowed.value) allow()
         thread { run() }
@@ -96,10 +104,13 @@ class MainActivity : ComponentActivity() {
     private fun refresh() {
         if (!state.value.ready) return
         thread {
-            val reply = ask(Requests.state(volumes(this)))
+            val reply = ask(Requests.state(volumes(this), playerApps(this)))
             if (reply.error == null && state.value.ready) {
                 state.value = state.value.copy(systems = reply.systems, games = reply.games, libraries = reply.libraries)
             }
+            // Dolphin has arrived: back to the games, where the one that was wanted now starts.
+            val missing = wanted.value
+            if (missing != null && reply.systems.any { it.id == missing.system && it.installed }) wanted.value = null
         }
     }
 
@@ -109,7 +120,7 @@ class MainActivity : ComponentActivity() {
             ask(
                 Requests.start(
                     resources().absolutePath, cacheDir.absolutePath, filesDir.absolutePath,
-                    Build.SUPPORTED_ABIS.first(), library(this).absolutePath, volumes(this),
+                    Build.SUPPORTED_ABIS.first(), library(this).absolutePath, volumes(this), playerApps(this),
                 ),
             )
         } catch (error: UnsatisfiedLinkError) {
@@ -140,13 +151,14 @@ class MainActivity : ComponentActivity() {
     private fun getEmulators(from: Reply) {
         var latest = from
         var problem: String? = null
-        for (system in from.systems.filter { !it.installed }) {
+        // Only RetroTV's own emulators: a separate app (Dolphin) is got when one of its games is chosen.
+        for (system in from.systems.filter { !it.installed && it.app == null }) {
             state.value = HomeState(latest.systems, latest.games, latest.libraries, system.id, "Getting emulators…")
             val reply = ask(Requests.install(system.id))
             if (reply.error != null) problem = reply.error else latest = reply
         }
         // The user may have allowed storage, or plugged a drive in, while the emulators were downloading.
-        ask(Requests.state(volumes(this))).takeIf { it.error == null }?.let { latest = it }
+        ask(Requests.state(volumes(this), playerApps(this))).takeIf { it.error == null }?.let { latest = it }
         state.value = HomeState(latest.systems, latest.games, latest.libraries, null, problem ?: "Version $version", ready = true)
     }
 
@@ -155,7 +167,7 @@ class MainActivity : ComponentActivity() {
         if (!state.value.ready) return
         state.value = state.value.copy(ready = false, message = "Getting emulators…")
         thread {
-            val now = ask(Requests.state(volumes(this)))
+            val now = ask(Requests.state(volumes(this), playerApps(this)))
             if (now.error == null) getEmulators(now) else state.value = state.value.copy(ready = true, message = now.error)
         }
     }
@@ -167,7 +179,40 @@ class MainActivity : ComponentActivity() {
 
     private fun allow() = requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 1)
 
+    /** Downloads Dolphin and hands it to Android, which asks the user. The screen has said what to press. */
+    private fun getApp() {
+        val game = wanted.value ?: return
+        if (fetching) return
+        if (!mayInstall(this) && openInstallSetting(this)) return
+        fetching = true
+        note.value = "Downloading Dolphin…"
+        thread {
+            val reply = ask(Requests.fetch(game.system))
+            val apk = reply.apk
+            note.value = when {
+                reply.error != null -> reply.error
+                apk == null -> Reply.BROKEN
+                else -> runCatching { install(this, File(apk)) }.fold({ "" }, {
+                    Log.e("RetroTV", "install failed", it)
+                    "Android wouldn't install Dolphin."
+                })
+            }
+            fetching = false
+        }
+    }
+
     private fun play(game: Game) {
+        if (game.app != null) {
+            val file = (listOf(library(this)) + volumes(this).map(::File)).firstNotNullOfOrNull { inside(game.path, it) }
+            when {
+                state.value.systems.none { it.id == game.system && it.installed } -> {
+                    note.value = ""
+                    wanted.value = game
+                }
+                file == null || !playInApp(this, game, file) -> state.value = state.value.copy(message = "Dolphin couldn't start that game.")
+            }
+            return
+        }
         startActivity(
             Intent(this, PlayerActivity::class.java)
                 .putExtra(PlayerActivity.CORE, game.core).putExtra(PlayerActivity.GAME, game.path)
@@ -231,7 +276,7 @@ fun Home(state: HomeState, play: (Game) -> Unit, retry: () -> Unit, settings: ()
             )
             Row(Modifier.align(Alignment.CenterEnd)) {
                 // Shown when an emulator did not arrive, say because the box was offline.
-                if (state.ready && state.systems.any { !it.installed }) MenuRow("TRY AGAIN", false, family = pixel, onClick = retry)
+                if (state.ready && state.systems.any { !it.installed && it.app == null }) MenuRow("TRY AGAIN", false, family = pixel, onClick = retry)
                 MenuRow("SETTINGS", state.games.isEmpty(), family = pixel, onClick = settings)
             }
         }
@@ -329,6 +374,7 @@ fun Settings(state: HomeState, look: Look, allowed: Boolean, choose: (Look) -> U
 
 fun status(system: GameSystem, getting: String?): String = when {
     system.installed -> "Ready"
+    system.app != null -> "Needs Dolphin, a separate app. Choose one of its games to get it."
     system.id == getting -> "Getting…"
     else -> "Not ready"
 }

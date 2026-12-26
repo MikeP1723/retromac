@@ -158,4 +158,23 @@ class ReplyTest {
         assertEquals(true, updateDue(1_800_000_000_000, 1_700_000_000_000))
         assertEquals("update", JSONObject(Requests.update()).getString("method"))
     }
+
+    @Test fun aConsoleAnAppPlaysNamesThatApp() {
+        val gc = """{"id":"gc","name":"GameCube","installed":false,"app":"org.dolphinemu.dolphinemu"}"""
+        val game = """{"system":"gc","name":"Melee","path":"/storage/1A2B-3C4D/gc/Melee.rvz","app":"org.dolphinemu.dolphinemu"}"""
+        val reply = Reply.parse("""{"ok":true,"systems":[$nes,$gc],"games":[$game],"apk":"/data/downloads/dolphin-2609.apk"}""")
+        assertEquals(GameSystem("gc", "GameCube", false, null, DOLPHIN), reply.systems[1])
+        assertEquals(listOf(Game("gc", "Melee", "/storage/1A2B-3C4D/gc/Melee.rvz", null, DOLPHIN)), reply.games)
+        assertEquals("/data/downloads/dolphin-2609.apk", reply.apk)
+        assertEquals(null, Reply.parse("""{"ok":true,"systems":[$nes]}""").apk)
+        assertEquals("Needs Dolphin, a separate app. Choose one of its games to get it.", status(reply.systems[1], null))
+        assertEquals("Ready", status(reply.systems[1].copy(installed = true), null))
+    }
+
+    @Test fun requestsSayWhichPlayerAppsAreOnTheBox() {
+        assertEquals(DOLPHIN, JSONObject(Requests.state(emptyList(), listOf(DOLPHIN))).getJSONArray("packages").getString(0))
+        assertEquals(0, JSONObject(Requests.start("/r", "/t", "/h", "arm64-v8a", "/l", emptyList())).getJSONArray("packages").length())
+        val fetch = JSONObject(Requests.fetch("wii"))
+        assertEquals(listOf("fetch", "wii"), listOf("method", "system").map(fetch::getString))
+    }
 }

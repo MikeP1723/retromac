@@ -60,7 +60,7 @@ Every decision below is Claude's unless marked. Nothing here is built beyond the
 4. **Library sources (USB drives done; network shares through the box's own mounting, see Build notes; names and art not started):** USB drives and SMB shares; names and art.
 5. **Setup and settings (done on the emulator; see Build notes):** first-run steps (choose consoles, find games), a look setting limited to what the player's filters can do.
 6. **Updates and release (core updates done; the rest waits for Mike's signing key):** core updates, self-update, release workflow publishing the APK and manifest.
-7. **Dolphin:** APK install, launch, GameCube and Wii shown.
+7. **Dolphin (built; see Build notes):** APK install, launch, GameCube and Wii shown.
 
 CI can build and unit-test everything and can boot a game on the x86-64 Android TV emulator (libretro publishes x86-64 Android cores, *unverified*). Speed, controllers and the install prompts can only be checked on the Shield.
 
@@ -103,6 +103,9 @@ Verified on the Android 11 x86-64 emulator in CI (workflow "RetroTV", run 518610
 - **Settings** (above the game list): the look, each console's state, and the games folders found, named by place ("Drive › Games"). If drive access was refused it offers the prompt again and says where the TV's own switch is. "Try again" appears on the home screen when an emulator did not arrive.
 - **Look:** Old TV (LibretroDroid's CRT filter; the default, nearest the Mac's), Sharp pixels, Smooth. Chosen in settings or from the pause menu, where it takes effect on resume. How Old TV looks on a real 4K TV is *unverified*.
 - **Emulator updates are silent and weekly.** RetroTV reads libretro's build list for the box's processor and downloads again any core whose checksum differs from the installed one, swapping the file in one step. The list's checksums were checked against a real download (2026-12-25).
+- **Dolphin** (GameCube, Wii) is an app entry in `android-manifest.json`: version 2609 from dl.dolphin-emu.org, pinned by checksum, its `appName` the Android package. GameCube and Wii games are listed as soon as they are in the library. Choosing one without Dolphin opens a screen that says what Android will ask (the spike's findings), downloads the installer file through the shared installer's checksum check, and hands it to Android. Nothing is downloaded until then.
+- **A game is lent to Dolphin, not pointed at.** Dolphin targets current Android and may not open a path on a drive, so RetroTV passes a content address with read permission, in the intent's clip data (the first place Dolphin looks). RetroTV's file provider is not open to other apps and covers `/storage` only.
+- **Dolphin is on its own once started:** its settings, controller mapping, saves and its first-run questions are Dolphin's. Quitting it returns to RetroTV. Multi-disc games (`.m3u`) are not handed over as a set yet. Dolphin is not updated by RetroTV yet: that comes with RetroTV's own updates, since the version is pinned in the manifest.
 - **The Mac CI job** did not run on several pushes (no macOS runner free at GitHub); the Mac suite was run locally each time.
 
 ## Open items and risks

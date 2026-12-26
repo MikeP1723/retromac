@@ -52,17 +52,50 @@ public struct TVService: Sendable {
         public var installed: Bool
         /// The core's file once installed: what the player loads.
         public var core: URL?
+        /// For a console played by a separate Android app (Dolphin): that app's package name.
+        public var app: String? = nil
     }
 
-    /// Every console RetroTV can play, in the order the other apps list them.
-    public func systems() -> [System] {
+    /// The separate app that plays `system`, if one does. Its `appName` is its Android package name.
+    public func app(for system: SystemID) -> AppEntry? {
+        manifest.apps.first { $0.systems?.contains(system) == true }
+    }
+
+    /// Every console with a folder in a library: those RetroTV plays itself, then those an app plays.
+    var consoles: [SystemID] {
+        SystemID.allCases.filter { manifest.core(for: $0) != nil || app(for: $0) != nil }
+    }
+
+    /// Every console RetroTV can play, in the order the other apps list them. `packages` are the Android
+    /// apps installed on the box, which only the Android side can see.
+    public func systems(packages: Set<String> = []) -> [System] {
         let state = (try? InstallState.load(from: paths.state)) ?? .empty
         return SystemID.allCases.compactMap { id in
-            guard let core = manifest.core(for: id) else { return nil }
-            let file = paths.retroarchCores.appending(path: core.file)
-            let installed = state.cores[core.id] != nil && FileManager.default.fileExists(atPath: file.path)
-            return System(id: id, installed: installed, core: installed ? file : nil)
+            if let core = manifest.core(for: id) {
+                let file = paths.retroarchCores.appending(path: core.file)
+                let installed = state.cores[core.id] != nil && FileManager.default.fileExists(atPath: file.path)
+                return System(id: id, installed: installed, core: installed ? file : nil)
+            }
+            guard let app = app(for: id) else { return nil }
+            return System(id: id, installed: packages.contains(app.appName), core: nil, app: app.appName)
         }
+    }
+
+    /// Downloads the installer file (APK) of the app that plays `system`, checked against the manifest's
+    /// checksum, and returns it for Android to install: only Android can, and it asks the user first.
+    public func fetchApp(for system: SystemID) async throws -> URL {
+        guard let app = app(for: system) else { throw TVError.unknownSystem(system.rawValue) }
+        let fm = FileManager.default
+        let folder = paths.root.appending(path: "downloads")
+        let apk = folder.appending(path: "\(app.id)-\(app.version).apk")
+        if (try? SHA256File.hex(of: apk)) == app.sha256 { return apk }
+        // Earlier versions and half-finished downloads go: the box is short of space.
+        try? fm.removeItem(at: folder)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let installer = Installer(manifest: manifest, paths: paths, downloader: downloader, runner: runner)
+        let download = try await installer.fetch(app.url, id: app.id, sha256: app.sha256, into: folder)
+        try fm.moveItem(at: download, to: apk)
+        return apk
     }
 
     /// Downloads one console's core. Already there: nothing happens.
@@ -119,13 +152,16 @@ public struct TVService: Sendable {
         /// The file's name without its extension: what the menu shows.
         public var name: String
         public var file: URL
-        public var core: URL
+        /// The core that plays it, or nil when a separate app does.
+        public var core: URL?
+        /// That app's package name. The game is listed even before the app is installed.
+        public var app: String? = nil
     }
 
     /// Makes a folder per console in `library`, so there is somewhere to copy games to.
     public func prepare(library: URL) {
-        for core in manifest.cores {
-            try? FileManager.default.createDirectory(at: library.appending(path: core.system.rawValue), withIntermediateDirectories: true)
+        for console in consoles {
+            try? FileManager.default.createDirectory(at: library.appending(path: console.rawValue), withIntermediateDirectories: true)
         }
     }
 
@@ -134,7 +170,7 @@ public struct TVService: Sendable {
     /// drive the Mac or PC app filled is found wherever its library sits.
     public func libraries(on volumes: [URL]) -> [URL] {
         let fm = FileManager.default
-        let consoles = manifest.cores.map(\.system.rawValue)
+        let consoles = self.consoles.map(\.rawValue)
         func isFolder(_ url: URL) -> Bool {
             var directory: ObjCBool = false
             return fm.fileExists(atPath: url.path, isDirectory: &directory) && directory.boolValue
@@ -150,9 +186,9 @@ public struct TVService: Sendable {
     /// The games in `libraries` (each a folder per console) that RetroTV can play now, by name.
     public func games(in libraries: [URL]) -> [Game] {
         systems().flatMap { system -> [Game] in
-            guard let core = system.core else { return [] }
+            guard system.core != nil || system.app != nil else { return [] }
             return libraries.flatMap { LibraryStats.games(in: $0.appending(path: system.id.rawValue)) }
-                .map { Game(system: system.id, name: $0.deletingPathExtension().lastPathComponent, file: $0, core: core) }
+                .map { Game(system: system.id, name: $0.deletingPathExtension().lastPathComponent, file: $0, core: system.core, app: system.app) }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         }
     }

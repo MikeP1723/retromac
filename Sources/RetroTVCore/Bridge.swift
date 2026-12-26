@@ -15,6 +15,8 @@ final class Session: @unchecked Sendable {
     var library: URL?
     /// Storage the app may read: the box's shared storage and any USB drives, as last reported.
     var volumes: [URL] = []
+    /// The Android apps installed on the box that RetroTV cares about (Dolphin), as last reported.
+    var packages: Set<String> = []
     /// Tests swap in a folder of files for the internet.
     var downloader: any Downloader = URLSessionDownloader()
 }
@@ -48,6 +50,7 @@ struct Refusal: Error {
 private func handle(_ object: [String: Any]) throws -> [String: Any] {
     // Drives come and go, so every request may say what is plugged in now.
     if let volumes = object["volumes"] as? [String] { session.volumes = volumes.map { URL(filePath: $0) } }
+    if let packages = object["packages"] as? [String] { session.packages = Set(packages) }
     switch object["method"] as? String {
     case "start":
         // An Android app has no program folder and no usable temporary folder until it names them.
@@ -77,6 +80,20 @@ private func handle(_ object: [String: Any]) throws -> [String: Any] {
             throw Refusal(message: "Couldn't get the \(system.displayName) emulator. Check the internet connection and try again.", detail: "\(error)")
         }
         return ["systems": try systems(), "games": games(), "libraries": libraries()]
+    case "fetch":
+        // The installer file of the app that plays a console (Dolphin), for Android to install.
+        guard let service = session.service else { throw Refusal(message: "RetroTV could not start.") }
+        guard let system = (object["system"] as? String).flatMap(SystemID.init(rawValue:)), let app = service.app(for: system) else {
+            throw Refusal(message: "RetroTV doesn't know that console.")
+        }
+        final class Fetched: @unchecked Sendable { var apk: URL? }
+        let fetched = Fetched()
+        do {
+            try wait { fetched.apk = try await service.fetchApp(for: system) }
+        } catch {
+            throw Refusal(message: "Couldn't download \(app.id.capitalized). Check the internet connection and try again.", detail: "\(error)")
+        }
+        return ["systems": try systems(), "games": games(), "libraries": libraries(), "apk": fetched.apk?.path ?? ""]
     case "update":
         // Silent: the screen is told nothing but the new state, and a failure waits for the next check.
         guard let service = session.service else { throw Refusal(message: "RetroTV could not start.") }
@@ -95,9 +112,10 @@ private func handle(_ object: [String: Any]) throws -> [String: Any] {
 
 private func systems() throws -> [[String: Any]] {
     guard let service = session.service else { throw Refusal(message: "RetroTV could not start.") }
-    return service.systems().map { system in
+    return service.systems(packages: session.packages).map { system in
         var out: [String: Any] = ["id": system.id.rawValue, "name": system.id.displayName, "installed": system.installed]
         if let core = system.core { out["core"] = core.path }
+        if let app = system.app { out["app"] = app }
         return out
     }
 }
@@ -109,8 +127,11 @@ private func libraries() -> [String] {
 
 private func games() -> [[String: Any]] {
     guard let service = session.service, let library = session.library else { return [] }
-    return service.games(in: [library] + service.libraries(on: session.volumes)).map {
-        ["system": $0.system.rawValue, "name": $0.name, "path": $0.file.path, "core": $0.core.path]
+    return service.games(in: [library] + service.libraries(on: session.volumes)).map { game in
+        var out = ["system": game.system.rawValue, "name": game.name, "path": game.file.path]
+        if let core = game.core { out["core"] = core.path }
+        if let app = game.app { out["app"] = app }
+        return out
     }
 }
 

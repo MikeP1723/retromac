@@ -9,7 +9,9 @@ import Testing
     #expect(m.cores.map(\.system) == [.nes, .snes, .genesis, .n64, .psx])
     #expect(m.cores.allSatisfy { $0.file.hasSuffix("_libretro_android.so") && $0.url.path.contains("/android/latest/arm64-v8a/") })
     #expect(m.cores.allSatisfy { $0.url.lastPathComponent == $0.file + ".zip" })
-    #expect(m.apps.isEmpty)
+    // Dolphin is a separate app: its installer file is pinned, and its name is its Android package.
+    #expect(m.apps.map(\.id) == ["dolphin"] && m.apps[0].appName == "org.dolphinemu.dolphinemu")
+    #expect(m.apps[0].systems == [.gc, .wii] && m.apps[0].url.pathExtension == "apk")
 }
 
 @Test func aCoreRetroTVCannotLinkIsRefusedOnAndroidOnly() throws {
@@ -31,7 +33,7 @@ import Testing
 @Test func installingAConsoleDownloadsItsCoreAndNoOther() async throws {
     let home = try makeTempDir()
     let service = try TVService(home: home, abi: "x86_64", downloader: host)
-    #expect(service.systems().map(\.id) == [.nes, .snes, .genesis, .n64, .psx])
+    #expect(service.systems().map(\.id) == [.nes, .snes, .genesis, .n64, .psx, .gc, .wii])
     #expect(service.systems().allSatisfy { !$0.installed && $0.core == nil })
 
     let nes = try #require(service.manifest.core(for: .nes))
@@ -50,7 +52,7 @@ import Testing
     let home = try makeTempDir(), library = home.appending(path: "Library")
     let service = try TVService(home: home, abi: "arm64-v8a", downloader: host)
     service.prepare(library: library)
-    #expect(try FileManager.default.contentsOfDirectory(atPath: library.path).sorted() == ["genesis", "n64", "nes", "psx", "snes"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: library.path).sorted() == ["gc", "genesis", "n64", "nes", "psx", "snes", "wii"])
 
     try write("rom", to: library.appending(path: "nes/Zelda.nes"))
     try write("rom", to: library.appending(path: "nes/Battletoads.nes"))
@@ -72,7 +74,7 @@ import Testing
     #expect(games.map(\.system) == [.nes, .nes, .psx, .psx])
     #expect(games[2].file.path.hasSuffix("/Library/psx/Epic.m3u/Epic.m3u"))
     #expect(games[3].file.lastPathComponent == "Solo.cue")
-    #expect(games[0].core.lastPathComponent == "fceumm_libretro_android.so")
+    #expect(games[0].core?.lastPathComponent == "fceumm_libretro_android.so")
     // The same count the Mac and PC report for those two folders.
     #expect(LibraryStats.scan(library).bySystem[.nes] == 2 && LibraryStats.scan(library).bySystem[.psx] == 2)
 }
@@ -133,4 +135,43 @@ import Testing
     let file = service.paths.retroarchCores.appending(path: snes.file)
     #expect(try String(contentsOf: file, encoding: .utf8) == "newer build")
     #expect(service.systems().allSatisfy { $0.installed == [.nes, .snes].contains($0.id) })
+}
+
+@Test func gameCubeAndWiiArePlayedByDolphinOnceTheBoxHasIt() async throws {
+    let home = try makeTempDir()
+    let service = try TVService(home: home, abi: "arm64-v8a", downloader: host)
+    let dolphin = try #require(service.app(for: .wii))
+    #expect(service.systems().suffix(2) == [
+        .init(id: .gc, installed: false, core: nil, app: "org.dolphinemu.dolphinemu"),
+        .init(id: .wii, installed: false, core: nil, app: "org.dolphinemu.dolphinemu"),
+    ])
+    #expect(service.systems(packages: ["org.dolphinemu.dolphinemu"]).suffix(2).allSatisfy { $0.installed })
+    #expect(service.systems(packages: ["org.dolphinemu.dolphinemu"]).prefix(5).allSatisfy { !$0.installed })
+
+    // Its games are listed before it is installed, so choosing one can offer to get it.
+    let library = home.appending(path: "Library")
+    service.prepare(library: library)
+    try Data("disc".utf8).write(to: library.appending(path: "gc/Melee.rvz"))
+    #expect(service.libraries(on: [home]).map(\.lastPathComponent) == ["Library"])
+    let games = service.games(in: [library])
+    #expect(games.map(\.name) == ["Melee"] && games[0].system == .gc && games[0].core == nil)
+    #expect(games[0].app == "org.dolphinemu.dolphinemu" && games[0].file.path.hasSuffix("/Library/gc/Melee.rvz"))
+
+    // The installer file is refused unless it is the one the manifest names.
+    let wrong = home.appending(path: "wrong.apk"), right = home.appending(path: "right.apk")
+    try Data("not dolphin".utf8).write(to: wrong)
+    host.serve(wrong, at: dolphin.url)
+    await #expect(throws: InstallError.self) { try await service.fetchApp(for: .gc) }
+    var pinned = service.manifest
+    try Data("dolphin".utf8).write(to: right)
+    pinned.apps[0].sha256 = try SHA256File.hex(of: right)
+    let trusting = try TVService(home: home, abi: "arm64-v8a", manifest: pinned, downloader: host)
+    host.serve(right, at: dolphin.url)
+    let apk = try await trusting.fetchApp(for: .wii)
+    #expect(apk.lastPathComponent == "dolphin-2609.apk")
+    #expect(try String(contentsOf: apk, encoding: .utf8) == "dolphin")
+    // Already there and intact: not downloaded again.
+    host.serve(wrong, at: dolphin.url)
+    #expect(try await trusting.fetchApp(for: .gc) == apk)
+    await #expect(throws: TVError.unknownSystem("nes")) { try await service.fetchApp(for: .nes) }
 }

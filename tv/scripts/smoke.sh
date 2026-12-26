@@ -89,6 +89,54 @@ grep -q "player Saved." $out/player.txt && grep -q "player Loaded." $out/player.
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | tee $out/resumed.txt
 grep -q "com.petersoft.retrotv/.MainActivity" $out/resumed.txt
 
+# GameCube and Wii: a separate app, Dolphin, which Android installs when the user agrees. A file of noise
+# stands in for a game. It is listed at once; choosing it explains the install, downloads Dolphin's own
+# installer file (checked against the manifest's checksum) and brings up Android's question.
+adb shell mkdir -p /sdcard/Games/gc
+adb shell "head -c 600000 /dev/urandom > /sdcard/Games/gc/Disc.iso"
+# What the user switches on once, under "Install unknown apps".
+adb shell appops set com.petersoft.retrotv REQUEST_INSTALL_PACKAGES allow
+adb shell am force-stop com.petersoft.retrotv
+adb logcat -c
+adb shell am start -n com.petersoft.retrotv/.MainActivity
+sleep 12
+adb exec-out screencap -p > $out/dolphin-listed.png
+# Down three times ends on the last game, the GameCube one.
+for key in DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_CENTER; do adb shell input keyevent KEYCODE_$key; sleep 1; done
+sleep 2
+adb exec-out screencap -p > $out/dolphin-get.png
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 60
+adb exec-out screencap -p > $out/dolphin-ask.png
+adb logcat -d | grep -E "RetroTV *:" | grep -E "install status|apk|Dolphin" | cut -c1-300 | tee $out/dolphin.txt
+adb shell run-as com.petersoft.retrotv ls -la files/retrotv/downloads | tee -a $out/dolphin.txt
+grep -q "dolphin-.*\.apk" $out/dolphin.txt && grep -q "install status -1" $out/dolphin.txt || exit 1
+# Android's question is open: Cancel has the focus, so right, then select, as the screen before it said.
+adb shell input keyevent KEYCODE_DPAD_RIGHT
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 30
+adb exec-out screencap -p > $out/dolphin-installed.png
+if ! adb shell pm list packages | grep -q org.dolphinemu.dolphinemu; then
+  # This is a phone's version of the question, whose buttons may not answer to those keys. Not a failure
+  # of RetroTV: install the same downloaded file directly so the hand-over can still be tried.
+  echo "DOLPHIN: the question was not answered by keys here; installing the downloaded file directly"
+  adb shell run-as com.petersoft.retrotv cat files/retrotv/downloads/dolphin-2609.apk > $out/dolphin.apk
+  adb install $out/dolphin.apk; rm -f $out/dolphin.apk
+fi
+adb shell pm list packages | grep -q org.dolphinemu.dolphinemu || exit 1
+# Now the same game is handed to Dolphin, which comes to the front. The noise is not a game it can run.
+adb shell am force-stop com.petersoft.retrotv
+adb logcat -c
+adb shell am start -n com.petersoft.retrotv/.MainActivity
+sleep 12
+for key in DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_CENTER; do adb shell input keyevent KEYCODE_$key; sleep 1; done
+sleep 15
+adb exec-out screencap -p > $out/dolphin-play.png
+adb logcat -d | grep -E "RetroTV *: handing|dolphinemu|Dolphin" | cut -c1-300 | tail -40 | tee $out/dolphin-play.txt
+adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | tee $out/dolphin-resumed.txt
+grep -q "RetroTV *: handing .*Disc.iso to org.dolphinemu.dolphinemu" $out/dolphin-play.txt && grep -q "org.dolphinemu.dolphinemu" $out/dolphin-resumed.txt || exit 1
+adb shell am force-stop org.dolphinemu.dolphinemu
+
 # No test games exist for the other consoles, but each core must at least start inside the player: the NES
 # core first chosen crashed right there. A file of noise stands in for a game; refusing it is fine, and so
 # is the core choking on it later. Crashing while the player starts the core is not.
