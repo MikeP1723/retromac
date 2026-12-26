@@ -58,8 +58,8 @@ Every decision below is Claude's unless marked. Nothing here is built beyond the
 2. **Core and manifest (done; the JNI core, reusing the installer):** `manifest-android.json`, core download and verification into private storage, the JNI core or the Kotlin port.
 3. **Play (done on the emulator for NES; see Build notes):** game browser over a local folder, launch into the embedded player, pause menu (resume, save, load, quit), controller mapping with the Mac's face-button policy.
 4. **Library sources (USB drives done; network shares through the box's own mounting, see Build notes; names and art not started):** USB drives and SMB shares; names and art.
-5. **Setup and settings:** first-run steps (choose consoles, find games), a look setting limited to what the player's filters can do.
-6. **Updates and release:** core updates, self-update, release workflow publishing the APK and manifest.
+5. **Setup and settings (done on the emulator; see Build notes):** first-run steps (choose consoles, find games), a look setting limited to what the player's filters can do.
+6. **Updates and release (core updates done; the rest waits for Mike's signing key):** core updates, self-update, release workflow publishing the APK and manifest.
 7. **Dolphin:** APK install, launch, GameCube and Wii shown.
 
 CI can build and unit-test everything and can boot a game on the x86-64 Android TV emulator (libretro publishes x86-64 Android cores, *unverified*). Speed, controllers and the install prompts can only be checked on the Shield.
@@ -97,8 +97,12 @@ Verified on the Android 11 x86-64 emulator in CI (workflow "RetroTV", run 518610
 - **Games come from storage, not the app's folder.** On Android 11 nothing but the app can write to its folder on shared storage, so RetroTV looks on every storage volume (shared storage, USB drives) for a library: the volume, or a folder at its top, holding a folder named after a console. It targets Android 10's storage rules (`targetSdk 29`, legacy storage) so one permission prompt gives the plain file paths cores need.
 - **Network shares use the box's own mounting, not a client inside RetroTV.** The Shield can mount an SMB share itself (Settings, Storage, "Mount network storage"); RetroTV looks under `/storage` for such mounts as it does for drives, so a share then behaves like a USB drive: plain files, nothing to copy before play, no passwords kept by RetroTV. *Unverified* that the Shield puts them there; needs the device. A built-in SMB client (for boxes without this setting) would mean typing a server and password with a remote and copying each game to the box before it starts; left out until a box needs it.
 - **Names, no box art.** A game is shown by its file's name, under its console's name and colour, in the Arcade Night look the Mac app uses. No artwork is fetched: the arcade design rules out box art and logos, and the Mac leaves scraping to ES-DE, which RetroTV doesn't have.
-- **Pause menu** (Back, or a controller's home button): Resume, Save, Load, Quit, as a plain system dialog for now. One save state per game; battery saves are written whenever the player is left. Both live in the app's private folder.
+- **Pause menu** (Back, or a controller's home button): Resume, Save, Load, Look, Quit, drawn over the game in the Arcade Night look. It reads the remote's keys itself while open, so the game's view never loses the controller. One save state per game; battery saves are written whenever the player is left. Both live in the app's private folder.
 - **Controllers** are read by LibretroDroid, by position (the bottom face button is the bottom button). Not yet tried with a real controller.
+- **No first-run steps.** The five emulators total about 30 MB, so all are downloaded at first start without asking; the only question is Android's own "allow access to files" prompt. Choosing consoles would be a question with one sensible answer.
+- **Settings** (above the game list): the look, each console's state, and the games folders found, named by place ("Drive › Games"). If drive access was refused it offers the prompt again and says where the TV's own switch is. "Try again" appears on the home screen when an emulator did not arrive.
+- **Look:** Old TV (LibretroDroid's CRT filter; the default, nearest the Mac's), Sharp pixels, Smooth. Chosen in settings or from the pause menu, where it takes effect on resume. How Old TV looks on a real 4K TV is *unverified*.
+- **Emulator updates are silent and weekly.** RetroTV reads libretro's build list for the box's processor and downloads again any core whose checksum differs from the installed one, swapping the file in one step. The list's checksums were checked against a real download (2026-12-25).
 - **The Mac CI job** did not run on several pushes (no macOS runner free at GitHub); the Mac suite was run locally each time.
 
 ## Open items and risks

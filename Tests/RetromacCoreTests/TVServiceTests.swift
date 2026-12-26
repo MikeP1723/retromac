@@ -95,3 +95,36 @@ import Testing
     #expect(found.map(\.lastPathComponent) == ["usb", "Games"])
     #expect(service.games(in: found).map(\.name) == ["Contra", "Metroid"])
 }
+
+@Test func aCoreLibretroRebuiltIsDownloadedAgainAndOthersAreLeft() async throws {
+    let home = try makeTempDir()
+    let service = try TVService(home: home, abi: "x86_64", downloader: host)
+    let nes = try #require(service.manifest.core(for: .nes)), snes = try #require(service.manifest.core(for: .snes))
+    host.serve(try makeCoreZip(in: home, name: nes.file), at: nes.url)
+    host.serve(try makeCoreZip(in: home, name: snes.file), at: snes.url)
+    try await service.install(.nes)
+    try await service.install(.snes)
+    let before = try InstallState.load(from: service.paths.state)
+    let nesCRC = try #require(before.cores[nes.id]?.crc32), snesCRC = try #require(before.cores[snes.id]?.crc32)
+
+    #expect(service.coreIndex.absoluteString == "https://buildbot.libretro.com/nightly/android/latest/x86_64/.index-extended")
+    func serveIndex(_ lines: [String]) throws {
+        let file = home.appending(path: "index-\(UUID().uuidString)")
+        try Data(lines.joined(separator: "\n").utf8).write(to: file)
+        host.serve(file, at: service.coreIndex)
+    }
+    // Nothing rebuilt: nothing fetched. A core the list doesn't name is left alone too.
+    try serveIndex(["2026-12-25 \(nesCRC) \(nes.file).zip"])
+    #expect(try await service.updateCores() == [])
+
+    // libretro rebuilt the SNES core: its file changes, the NES one doesn't.
+    host.serve(try makeCoreZip(in: home, name: snes.file, bytes: "newer build"), at: snes.url)
+    try serveIndex(["2026-12-25 \(nesCRC) \(nes.file).zip", "2026-12-26 0badf00d \(snes.file).zip"])
+    #expect(try await service.updateCores() == [.snes])
+    let after = try InstallState.load(from: service.paths.state)
+    #expect(after.cores[nes.id] == before.cores[nes.id])
+    #expect(after.cores[snes.id]?.crc32 != snesCRC)
+    let file = service.paths.retroarchCores.appending(path: snes.file)
+    #expect(try String(contentsOf: file, encoding: .utf8) == "newer build")
+    #expect(service.systems().allSatisfy { $0.installed == [.nes, .snes].contains($0.id) })
+}

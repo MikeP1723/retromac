@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+#if canImport(Android)
+import Android
+#endif
 
 public enum TVError: Error, Equatable {
     /// A 32-bit box: libretro's cores and RetroTV's own libraries are 64-bit only.
@@ -17,6 +20,8 @@ public struct TVService: Sendable {
     public let manifest: Manifest
     let downloader: any Downloader
     let runner: any CommandRunner
+    /// Android's name for the device's processor: the folder its cores come from.
+    let abi: String
 
     /// `home` is the app's private files folder; `abi` is the device's first supported processor.
     public init(home: URL, abi: String, manifest: Manifest? = nil, downloader: any Downloader = URLSessionDownloader(),
@@ -24,6 +29,7 @@ public struct TVService: Sendable {
         self.paths = Paths(home: home, platform: .android)
         self.manifest = try Self.manifest(try manifest ?? .bundled(platform: .android), abi: abi)
         self.downloader = downloader
+        self.abi = abi
         self.runner = runner
     }
 
@@ -63,6 +69,45 @@ public struct TVService: Sendable {
     public func install(_ system: SystemID) async throws {
         guard manifest.core(for: system) != nil else { throw TVError.unknownSystem(system.rawValue) }
         _ = try await Installer(manifest: manifest, paths: paths, downloader: downloader, runner: runner).install(systems: [system])
+    }
+
+    /// libretro's list of its current builds for this device's processor.
+    var coreIndex: URL {
+        URL(string: CoreIndex.url(platform: .android).absoluteString.replacingOccurrences(of: "/arm64-v8a/", with: "/\(abi)/"))!
+    }
+
+    /// Downloads again every installed core libretro has rebuilt since, and returns their consoles. A new
+    /// file takes the old one's place in one step, so a game starting meanwhile finds one or the other.
+    public func updateCores() async throws -> [SystemID] {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appending(path: "retrotv-update-\(UUID().uuidString)")
+        try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tmp) }
+        let list = tmp.appending(path: "index")
+        try await downloader.download(coreIndex, to: list)
+        let index = CoreIndex.parse(String(decoding: try Data(contentsOf: list), as: UTF8.self))
+
+        var state = try InstallState.load(from: paths.state)
+        let installer = Installer(manifest: manifest, paths: paths, downloader: downloader, runner: runner)
+        var updated: [SystemID] = []
+        for core in manifest.cores {
+            guard let installed = state.cores[core.id], let entry = index.entries["\(core.file).zip"],
+                  entry.crc32 != installed.crc32 else { continue }
+            let staged = try await installer.stageCore(core, in: tmp)
+            let target = paths.retroarchCores.appending(path: core.file)
+            if rename(staged.dylib.path, target.path) != 0 {
+                // Not on the same disk as the temporary folder: a copy, then the same one-step swap.
+                let beside = target.appendingPathExtension("new")
+                try? fm.removeItem(at: beside)
+                try fm.copyItem(at: staged.dylib, to: beside)
+                guard rename(beside.path, target.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+            }
+            state.cores[core.id] = .init(version: core.version, sha256: staged.sha256, file: core.file, crc32: staged.crc32,
+                                         libraryName: core.libraryName)
+            try state.save(to: paths.state)
+            updated.append(core.system)
+        }
+        return updated
     }
 
     public struct Game: Equatable, Sendable {

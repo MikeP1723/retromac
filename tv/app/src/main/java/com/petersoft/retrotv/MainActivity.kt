@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
         refresh()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         allowed.value = mayReadDrives(this)
         refresh()
@@ -123,6 +123,18 @@ class MainActivity : ComponentActivity() {
         }
         version = started.version.orEmpty()
         getEmulators(started)
+        update()
+    }
+
+    /** Quietly replaces emulators libretro has rebuilt. A failure is tried again at the next start. */
+    private fun update() {
+        val settings = getSharedPreferences("settings", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (state.value.systems.none { it.installed } || !updateDue(settings.getLong("checked", 0), now)) return
+        val reply = ask(Requests.update())
+        if (reply.error != null) return
+        settings.edit().putLong("checked", now).apply()
+        if (state.value.ready) state.value = state.value.copy(systems = reply.systems, games = reply.games, libraries = reply.libraries)
     }
 
     private fun getEmulators(from: Reply) {

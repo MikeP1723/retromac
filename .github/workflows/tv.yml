@@ -109,6 +109,21 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: bash tv/scripts/smoke.sh
+      # The real key is Mike's and lives in the release workflow's secrets. This proves the path with a
+      # key made here and thrown away; the APK it signs is not kept.
+      - name: A release build is signed with the key it is handed
+        if: always()
+        working-directory: tv
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -storepass throwaway -keypass throwaway -alias ci \
+            -keyalg RSA -keysize 2048 -validity 2 -dname CN=ci-throwaway
+          RETROTV_KEYSTORE="$RUNNER_TEMP/ci.jks" RETROTV_KEYSTORE_PASSWORD=throwaway RETROTV_KEY_ALIAS=ci RETROTV_KEY_PASSWORD=throwaway \
+            gradle --no-daemon :app:assembleRelease -Pabi=arm64-v8a
+          apksigner=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          $apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk | tee signing.txt
+          grep -q "CN=ci-throwaway" signing.txt
+          echo "- Release download (APK): $(( $(stat -c %s app/build/outputs/apk/release/app-release.apk) / 1048576 )) MB" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

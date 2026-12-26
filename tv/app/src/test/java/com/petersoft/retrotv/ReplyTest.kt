@@ -150,4 +150,12 @@ class ReplyTest {
         assertEquals(3, step(3, 4, 1))
         assertEquals(2, step(3, 4, -1))
     }
+
+    @Test fun newerEmulatorsAreLookedForOnceAWeek() {
+        assertEquals(true, updateDue(0, 1_800_000_000_000))
+        assertEquals(false, updateDue(1_800_000_000_000, 1_800_000_000_000 + WEEK - 1))
+        assertEquals(true, updateDue(1_800_000_000_000, 1_800_000_000_000 + WEEK))
+        assertEquals(true, updateDue(1_800_000_000_000, 1_700_000_000_000))
+        assertEquals("update", JSONObject(Requests.update()).getString("method"))
+    }
 }

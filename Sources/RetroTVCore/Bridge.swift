@@ -77,6 +77,17 @@ private func handle(_ object: [String: Any]) throws -> [String: Any] {
             throw Refusal(message: "Couldn't get the \(system.displayName) emulator. Check the internet connection and try again.", detail: "\(error)")
         }
         return ["systems": try systems(), "games": games(), "libraries": libraries()]
+    case "update":
+        // Silent: the screen is told nothing but the new state, and a failure waits for the next check.
+        guard let service = session.service else { throw Refusal(message: "RetroTV could not start.") }
+        final class Updated: @unchecked Sendable { var systems: [SystemID] = [] }
+        let updated = Updated()
+        do {
+            try wait { updated.systems = try await service.updateCores() }
+        } catch {
+            throw Refusal(message: "Couldn't check for newer emulators.", detail: "\(error)")
+        }
+        return ["systems": try systems(), "games": games(), "libraries": libraries(), "updated": updated.systems.map(\.rawValue)]
     default:
         throw Refusal(message: "RetroTV could not do that.")
     }

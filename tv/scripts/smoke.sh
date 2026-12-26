@@ -14,6 +14,8 @@ adb logcat -d -b all | grep -E "RetroTV|SwiftRuntime|Fatal signal|Abort message"
 cat $out/log.txt
 adb shell run-as com.petersoft.retrotv ls -la files/retrotv/RetroArch/cores | tee $out/cores.txt
 grep 'core {' $out/log.txt | tail -1 > $out/last.txt
+# Straight after the downloads RetroTV asks libretro's list whether any emulator was rebuilt: none was.
+grep -q '"updated":\[\]' $out/log.txt || exit 1
 ! grep -q '"installed":false' $out/last.txt && [ "$(grep -o '"installed":true' $out/last.txt | wc -l)" -eq 5 ] || exit 1
 
 # A game appears once it is in the console's folder; the remote's select button starts the first one.

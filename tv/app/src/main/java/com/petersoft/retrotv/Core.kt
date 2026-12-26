@@ -60,8 +60,16 @@ object Requests {
     fun state(volumes: List<String>): String =
         JSONObject().put("method", "state").put("volumes", JSONArray(volumes)).toString()
 
+    /** Fetches again the emulators libretro has rebuilt. */
+    fun update(): String = JSONObject().put("method", "update").toString()
+
     fun install(system: String): String = JSONObject().put("method", "install").put("system", system).toString()
 }
+
+const val WEEK = 7L * 24 * 60 * 60 * 1000
+
+/** Newer emulators are looked for once a week (times in milliseconds), and again if the clock went backwards. */
+fun updateDue(last: Long, now: Long): Boolean = now - last >= WEEK || now < last
 
 /**
  * The top of each storage volume, from the app's own folder on each (`<volume>/Android/data/<app>/files`):
