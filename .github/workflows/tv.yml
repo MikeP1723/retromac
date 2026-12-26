@@ -122,21 +122,20 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: bash tv/scripts/smoke.sh
-      # The real key is Mike's and lives in the release workflow's secrets. This proves the path with a
-      # key made here and thrown away; the APK it signs is not kept.
+      # The real key is Mike's and lives in the release workflow's secrets. This proves the same path (an
+      # unsigned build, then tv/scripts/sign.sh) with a key made here and thrown away; its APK is not kept.
       - name: A release build is signed with the key it is handed
         if: always()
         working-directory: tv
         run: |
           set -euo pipefail
+          gradle --no-daemon :app:assembleRelease -Pabi=arm64-v8a
           keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -storepass throwaway -keypass throwaway -alias ci \
             -keyalg RSA -keysize 2048 -validity 2 -dname CN=ci-throwaway
           RETROTV_KEYSTORE="$RUNNER_TEMP/ci.jks" RETROTV_KEYSTORE_PASSWORD=throwaway RETROTV_KEY_ALIAS=ci RETROTV_KEY_PASSWORD=throwaway \
-            gradle --no-daemon :app:assembleRelease -Pabi=arm64-v8a
-          apksigner=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
-          $apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk | tee signing.txt
+            bash scripts/sign.sh app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/signed.apk" | tee signing.txt
           grep -q "CN=ci-throwaway" signing.txt
-          echo "- Release download (APK): $(( $(stat -c %s app/build/outputs/apk/release/app-release.apk) / 1048576 )) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "- Release download (APK): $(( $(stat -c %s "$RUNNER_TEMP/signed.apk") / 1048576 )) MB" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -160,9 +159,17 @@ jobs:
           path: core-out
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      # No shared cache: this build starts from nothing but the checkout and the tested core.
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
-        with: { gradle-version: 8.11.1 }
-      - name: Build and sign
+        with: { gradle-version: 8.11.1, cache-disabled: true }
+      - name: Build, unsigned and without the key
+        working-directory: tv
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/jniLibs && cp -R ../core-out/jniLibs/arm64-v8a app/src/main/jniLibs/
+          gradle --no-daemon :app:assembleRelease -Pabi=arm64-v8a
+      # The only step that sees the key, and it runs Android's two signing tools and nothing else.
+      - name: Sign
         working-directory: tv
         env:
           KEYSTORE_BASE64: ${{ secrets.RETROTV_KEYSTORE_BASE64 }}
@@ -172,13 +179,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$KEYSTORE_BASE64" ]; then echo "No RetroTV signing key in this repository's secrets: nothing to publish."; exit 0; fi
-          mkdir -p app/src/main/jniLibs && cp -R ../core-out/jniLibs/arm64-v8a app/src/main/jniLibs/
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
-          RETROTV_KEYSTORE="$RUNNER_TEMP/release.jks" gradle --no-daemon :app:assembleRelease -Pabi=arm64-v8a
+          mkdir -p ../retrotv-release
+          RETROTV_KEYSTORE="$RUNNER_TEMP/release.jks" bash scripts/sign.sh app/build/outputs/apk/release/app-release-unsigned.apk ../retrotv-release/RetroTV.apk
           rm "$RUNNER_TEMP/release.jks"
-          apksigner=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
-          $apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
-          mkdir -p ../retrotv-release && cp app/build/outputs/apk/release/app-release.apk ../retrotv-release/RetroTV.apk
       - uses: actions/upload-artifact@v4
         if: hashFiles('retrotv-release/RetroTV.apk') != ''
         with:
