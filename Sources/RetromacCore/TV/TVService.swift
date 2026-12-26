@@ -85,15 +85,33 @@ public struct TVService: Sendable {
     /// checksum, and returns it for Android to install: only Android can, and it asks the user first.
     public func fetchApp(for system: SystemID) async throws -> URL {
         guard let app = app(for: system) else { throw TVError.unknownSystem(system.rawValue) }
+        return try await fetchInstaller(id: app.id, version: app.version, url: app.url, sha256: app.sha256)
+    }
+
+    /// RetroTV's own newer build, if the latest release has one for Android. A release without one (or
+    /// none at all) is no news, not a failure.
+    public func newerRelease(_ releases: ReleaseClient, than version: String = RetroPC.version) async throws -> SelfEntry? {
+        let latest: LatestRelease
+        do { latest = try await releases.latest(platform: .android) } catch UpdateError.noManifestAsset { return nil }
+        guard let entry = latest.manifest.retromac, SemVer.compare(entry.version, version) == .orderedDescending else { return nil }
+        return entry
+    }
+
+    /// Downloads that build's installer file, checked against the release manifest's checksum.
+    public func fetchSelf(_ entry: SelfEntry) async throws -> URL {
+        try await fetchInstaller(id: "retrotv", version: entry.version, url: entry.url, sha256: entry.sha256)
+    }
+
+    private func fetchInstaller(id: String, version: String, url: URL, sha256: String) async throws -> URL {
         let fm = FileManager.default
         let folder = paths.root.appending(path: "downloads")
-        let apk = folder.appending(path: "\(app.id)-\(app.version).apk")
-        if (try? SHA256File.hex(of: apk)) == app.sha256 { return apk }
+        let apk = folder.appending(path: "\(id)-\(version).apk")
+        if (try? SHA256File.hex(of: apk)) == sha256 { return apk }
         // Earlier versions and half-finished downloads go: the box is short of space.
         try? fm.removeItem(at: folder)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let installer = Installer(manifest: manifest, paths: paths, downloader: downloader, runner: runner)
-        let download = try await installer.fetch(app.url, id: app.id, sha256: app.sha256, into: folder)
+        let download = try await installer.fetch(url, id: id, sha256: sha256, into: folder)
         try fm.moveItem(at: download, to: apk)
         return apk
     }

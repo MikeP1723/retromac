@@ -1,9 +1,18 @@
 name: RetroTV
-# Builds RetroTV (tv/), the Android TV app, with the Swift core inside it. Publishes nothing.
+# Builds RetroTV (tv/), the Android TV app, with the Swift core inside it. Publishes nothing itself: the
+# release workflow calls it with `release: true` and publishes the signed APK it leaves as an artifact.
 on:
   push:
     paths: ['tv/**', 'Sources/**', 'Package.swift', '.github/workflows/tv.yml']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release: { type: boolean, default: false }
+    secrets:
+      RETROTV_KEYSTORE_BASE64: { required: false }
+      RETROTV_KEYSTORE_PASSWORD: { required: false }
+      RETROTV_KEY_ALIAS: { required: false }
+      RETROTV_KEY_PASSWORD: { required: false }
 jobs:
   core:
     # The shared Swift core as an Android library, with the Swift runtime libraries it needs and no others.
@@ -124,6 +133,30 @@ jobs:
           $apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk | tee signing.txt
           grep -q "CN=ci-throwaway" signing.txt
           echo "- Release download (APK): $(( $(stat -c %s app/build/outputs/apk/release/app-release.apk) / 1048576 )) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Only when the release workflow asks, and only once the key's four secrets exist. Until then a
+      # release simply has no RetroTV in it.
+      - name: The signed APK for a release
+        if: inputs.release
+        working-directory: tv
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RETROTV_KEYSTORE_BASE64 }}
+          RETROTV_KEYSTORE_PASSWORD: ${{ secrets.RETROTV_KEYSTORE_PASSWORD }}
+          RETROTV_KEY_ALIAS: ${{ secrets.RETROTV_KEY_ALIAS }}
+          RETROTV_KEY_PASSWORD: ${{ secrets.RETROTV_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "No RetroTV signing key in this repository's secrets: nothing to publish."; exit 0; fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          RETROTV_KEYSTORE="$RUNNER_TEMP/release.jks" gradle --no-daemon :app:assembleRelease -Pabi=arm64-v8a
+          rm "$RUNNER_TEMP/release.jks"
+          apksigner=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          $apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+          mkdir -p ../retrotv-release && cp app/build/outputs/apk/release/app-release.apk ../retrotv-release/RetroTV.apk
+      - uses: actions/upload-artifact@v4
+        if: inputs.release && hashFiles('retrotv-release/RetroTV.apk') != ''
+        with:
+          name: retrotv-release
+          path: retrotv-release
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -177,4 +177,16 @@ class ReplyTest {
         val fetch = JSONObject(Requests.fetch("wii"))
         assertEquals(listOf("fetch", "wii"), listOf("method", "system").map(fetch::getString))
     }
+
+    @Test fun aNewerRetroTVIsOfferedUntilItIsInstalled() {
+        assertEquals("0.12.0", Reply.parse("""{"ok":true,"systems":[$nes],"updated":[],"release":"0.12.0"}""").release)
+        assertEquals(null, Reply.parse("""{"ok":true,"systems":[$nes],"updated":[]}""").release)
+        assertEquals("0.12.0", offered("0.12.0", "0.11.0"))
+        assertEquals(null, offered("0.12.0", "0.12.0"))
+        assertEquals(null, offered(null, "0.11.0"))
+        assertEquals("fetchSelf", JSONObject(Requests.fetchSelf()).getString("method"))
+        assertEquals("Update RetroTV", updateOffer("0.12.0").button)
+        assertEquals(true, updateOffer("0.12.0").steps[2].endsWith("choose Open."))
+        assertEquals(true, dolphinOffer("Wii").about.startsWith("Wii games are played by Dolphin"))
+    }
 }

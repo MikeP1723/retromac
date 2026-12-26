@@ -175,3 +175,35 @@ import Testing
     #expect(try await trusting.fetchApp(for: .gc) == apk)
     await #expect(throws: TVError.unknownSystem("nes")) { try await service.fetchApp(for: .nes) }
 }
+
+@Test func retroTVOffersItsOwnNewerReleaseAndChecksTheDownload() async throws {
+    let home = try makeTempDir()
+    let service = try TVService(home: home, abi: "arm64-v8a", downloader: host)
+    let apk = home.appending(path: "RetroTV.apk")
+    try Data("newer retrotv".utf8).write(to: apk)
+    var manifest = try Manifest.bundled(platform: .android)
+    let url = URL(string: "https://github.com/MikeP1723/retromac/releases/download/v9.0.0/RetroTV.apk?\(UUID().uuidString)")!
+    manifest.retromac = SelfEntry(version: "9.0.0", url: url, sha256: try SHA256File.hex(of: apk))
+    host.serve(apk, at: url)
+
+    let releases = ReleaseClient(apiBase: try serveRelease(tag: "v9.0.0", manifest: manifest, assetName: "manifest-android.json"), downloader: host)
+    let entry = try #require(try await service.newerRelease(releases, than: "0.11.0"))
+    #expect(entry.version == "9.0.0")
+    #expect(try await service.newerRelease(releases, than: "9.0.0") == nil)
+    let fetched = try await service.fetchSelf(entry)
+    #expect(fetched.lastPathComponent == "retrotv-9.0.0.apk")
+    #expect(try String(contentsOf: fetched, encoding: .utf8) == "newer retrotv")
+
+    // A file that isn't the one the release names is refused.
+    let other = home.appending(path: "other.apk")
+    try Data("something else".utf8).write(to: other)
+    var wrong = entry
+    wrong.version = "9.0.1"
+    wrong.url = URL(string: url.absoluteString + "x")!
+    host.serve(other, at: wrong.url)
+    await #expect(throws: InstallError.self) { try await service.fetchSelf(wrong) }
+
+    // A release with nothing for Android (today's, for the Mac alone) is no news.
+    let macOnly = ReleaseClient(apiBase: try serveRelease(tag: "v9.0.0", manifest: try Manifest.bundled(), assetName: "manifest.json"), downloader: host)
+    #expect(try await service.newerRelease(macOnly, than: "0.11.0") == nil)
+}

@@ -13,7 +13,7 @@ let usage = """
            retromac-tool install --systems nes,snes,genesis,n64 [--home DIR] [--applications DIR]
            retromac-tool apply --profile FILE [--home DIR]
            retromac-tool check-upstream [--write] [--manifest FILE]
-           retromac-tool release-manifest --version X --zip-url URL --sha SHA
+           retromac-tool release-manifest --version X --zip-url URL --sha SHA [--manifest FILE] [--platform NAME]
            retromac-tool import-dat FILE... [--home DIR]
            retromac-tool update-dats [--home DIR]
            retromac-tool migrate [--home DIR] [--legacy-applications DIR] [--dry-run]
@@ -273,7 +273,8 @@ do {
         var manifest = try JSONDecoder().decode(Manifest.self,
                                                 from: Data(contentsOf: URL(filePath: option("--manifest", in: args) ?? defaultManifestPath)))
         manifest.retromac = SelfEntry(version: version, url: zip, sha256: sha)
-        let violations = ManifestPolicy.violations(manifest)
+        // --platform names whose manifest this is: RetroTV's release carries Android's, with its APK as the app.
+        let violations = ManifestPolicy.violations(manifest, platform: option("--platform", in: args) == nil ? .macos : platform(args))
         guard violations.isEmpty else { fail(violations.joined(separator: "\n")) }
         FileHandle.standardOutput.write(try encode(manifest))
     case "apply":

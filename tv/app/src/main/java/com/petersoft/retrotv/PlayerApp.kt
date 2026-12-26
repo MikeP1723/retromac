@@ -93,34 +93,47 @@ fun playInApp(context: Context, game: Game, file: String): Boolean = runCatching
     context.startActivity(open)
 }.onFailure { Log.e("RetroTV", "could not start the app", it) }.isSuccess
 
-/** Shown when a GameCube or Wii game is chosen and Dolphin isn't on the box: what will happen, then a go-ahead. */
+/** What the install screen says: for Dolphin, or for RetroTV's own newer version. */
+data class InstallOffer(val title: String, val about: String, val button: String, val steps: List<String>)
+
+fun dolphinOffer(console: String) = InstallOffer(
+    "DOLPHIN",
+    "$console games are played by Dolphin, a separate free app. RetroTV downloads it from dolphin-emu.org " +
+        "and Android installs it. Android will ask you two things:",
+    "Get Dolphin", installSteps("Get Dolphin", "Done"),
+)
+
+fun updateOffer(version: String) = InstallOffer(
+    "UPDATE",
+    "RetroTV $version is ready. RetroTV downloads it and Android installs it over this one. Your games, saves " +
+        "and settings stay. Android will ask you two things:",
+    "Update RetroTV", installSteps("Update RetroTV", "Open"),
+)
+
+/** Shown before Android's own install questions: what will happen, then a go-ahead. */
 @Composable
-fun GetApp(console: String, note: String, get: () -> Unit, back: () -> Unit) {
+fun GetApp(offer: InstallOffer, note: String, get: () -> Unit, back: () -> Unit) {
     BackHandler(onBack = back)
     val pixel = pixelFont()
     Column(Modifier.fillMaxSize().background(night).padding(horizontal = 96.dp, vertical = 36.dp)) {
         Text(
-            "DOLPHIN", color = teal, fontSize = 30.sp, fontFamily = pixel, modifier = Modifier.align(Alignment.CenterHorizontally),
+            offer.title, color = teal, fontSize = 30.sp, fontFamily = pixel, modifier = Modifier.align(Alignment.CenterHorizontally),
             style = TextStyle(shadow = Shadow(color = teal, blurRadius = 24f)),
         )
         Spacer(Modifier.height(24.dp))
-        Text(
-            "$console games are played by Dolphin, a separate free app. RetroTV downloads it from dolphin-emu.org " +
-                "and Android installs it. Android will ask you two things:",
-            color = ink, fontSize = 18.sp,
-        )
+        Text(offer.about, color = ink, fontSize = 18.sp)
         Spacer(Modifier.height(12.dp))
-        for (step in installSteps) Text(step, color = ink, fontSize = 18.sp, modifier = Modifier.padding(vertical = 4.dp))
+        for (step in offer.steps) Text(step, color = ink, fontSize = 18.sp, modifier = Modifier.padding(vertical = 4.dp))
         Spacer(Modifier.height(20.dp))
-        MenuRow("Get Dolphin", true, onClick = get)
+        MenuRow(offer.button, true, onClick = get)
         Spacer(Modifier.weight(1f))
         Text(note, color = lavender, fontSize = 15.sp)
     }
 }
 
 /** What Android asks during an install, found by trying it on Android TV 11: its Install button is not the one in focus. */
-val installSteps = listOf(
-    "1. The first time: \"Install unknown apps\". Switch RetroTV on, press Back, then choose Get Dolphin again.",
+fun installSteps(button: String, last: String) = listOf(
+    "1. The first time: \"Install unknown apps\". Switch RetroTV on, press Back, then choose $button again.",
     "2. \"Do you want to install this app?\" Press Right, then Select, to choose Install.",
-    "3. When it says the app is installed, choose Done.",
+    "3. When it says the app is installed, choose $last.",
 )

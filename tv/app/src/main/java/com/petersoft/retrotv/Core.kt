@@ -32,6 +32,8 @@ data class Reply(
     val libraries: List<String> = emptyList(),
     /** After `fetch`: the downloaded installer file. */
     val apk: String? = null,
+    /** After `update`: RetroTV's own newer version, when the latest release has one. */
+    val release: String? = null,
 ) {
     companion object {
         const val BROKEN = "RetroTV could not start."
@@ -60,7 +62,7 @@ data class Reply(
             val libraries = (0 until (folders?.length() ?: 0)).map { folders!!.getString(it) }
             Reply(
                 systems, if (json.has("version")) json.getString("version") else null, null, games, libraries,
-                json.optString("apk").takeIf { it.isNotEmpty() },
+                json.optString("apk").takeIf { it.isNotEmpty() }, json.optString("release").takeIf { it.isNotEmpty() },
             )
         }.getOrElse { Reply(emptyList(), null, BROKEN) }
     }
@@ -78,6 +80,9 @@ object Requests {
     /** `volumes` is what is plugged in now: drives come and go. `packages` are the player apps on the box. */
     fun state(volumes: List<String>, packages: List<String> = emptyList()): String =
         JSONObject().put("method", "state").put("volumes", JSONArray(volumes)).put("packages", JSONArray(packages)).toString()
+
+    /** Downloads the newer RetroTV's installer file. */
+    fun fetchSelf(): String = JSONObject().put("method", "fetchSelf").toString()
 
     /** Downloads the installer file of the app that plays `system`. */
     fun fetch(system: String): String = JSONObject().put("method", "fetch").put("system", system).toString()

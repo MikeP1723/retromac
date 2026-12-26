@@ -19,6 +19,8 @@ final class Session: @unchecked Sendable {
     var packages: Set<String> = []
     /// Tests swap in a folder of files for the internet.
     var downloader: any Downloader = URLSessionDownloader()
+    /// Where RetroTV's own releases are read from. Tests swap this too.
+    var releases = ReleaseClient()
 }
 let session = Session()
 
@@ -104,7 +106,29 @@ private func handle(_ object: [String: Any]) throws -> [String: Any] {
         } catch {
             throw Refusal(message: "Couldn't check for newer emulators.", detail: "\(error)")
         }
-        return ["systems": try systems(), "games": games(), "libraries": libraries(), "updated": updated.systems.map(\.rawValue)]
+        var reply: [String: Any] = ["systems": try systems(), "games": games(), "libraries": libraries(),
+                                    "updated": updated.systems.map(\.rawValue)]
+        // RetroTV's own newer version, for the screen to offer. Not finding out is not a failure.
+        final class Found: @unchecked Sendable { var entry: SelfEntry? }
+        let found = Found(), releases = session.releases
+        try? wait { found.entry = try await service.newerRelease(releases) }
+        if let entry = found.entry { reply["release"] = entry.version }
+        return reply
+    case "fetchSelf":
+        // The newer RetroTV's installer file, for Android to install over this one.
+        guard let service = session.service else { throw Refusal(message: "RetroTV could not start.") }
+        final class Fetched: @unchecked Sendable { var apk: URL? }
+        let fetched = Fetched(), releases = session.releases
+        do {
+            try wait {
+                guard let entry = try await service.newerRelease(releases) else { return }
+                fetched.apk = try await service.fetchSelf(entry)
+            }
+        } catch {
+            throw Refusal(message: "Couldn't download the update. Check the internet connection and try again.", detail: "\(error)")
+        }
+        guard let apk = fetched.apk else { throw Refusal(message: "RetroTV is already up to date.") }
+        return ["systems": try systems(), "games": games(), "libraries": libraries(), "apk": apk.path]
     default:
         throw Refusal(message: "RetroTV could not do that.")
     }

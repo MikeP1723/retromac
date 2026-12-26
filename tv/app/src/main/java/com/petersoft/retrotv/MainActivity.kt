@@ -61,6 +61,8 @@ data class HomeState(
     val getting: String? = null,
     val message: String = "Starting…",
     val ready: Boolean = false,
+    /** RetroTV's own newer version, when one has been found. */
+    val release: String? = null,
 )
 
 class MainActivity : ComponentActivity() {
@@ -70,6 +72,8 @@ class MainActivity : ComponentActivity() {
     private var version = ""
     /** The GameCube or Wii game chosen while Dolphin isn't installed: its screen is showing. */
     private val wanted = mutableStateOf<Game?>(null)
+    /** The screen offering RetroTV's own newer version is showing. */
+    private val updating = mutableStateOf(false)
     private val note = mutableStateOf("")
     private var fetching = false
 
@@ -79,8 +83,20 @@ class MainActivity : ComponentActivity() {
         allowed.value = mayReadDrives(this)
         setContent {
             val missing = wanted.value
-            if (missing == null) App(state.value, look.value, allowed.value, ::play, ::retry, ::choose, ::allow)
-            else GetApp(state.value.systems.firstOrNull { it.id == missing.system }?.name ?: "These", note.value, ::getApp) { wanted.value = null }
+            val release = state.value.release
+            when {
+                missing != null -> GetApp(
+                    dolphinOffer(state.value.systems.firstOrNull { it.id == missing.system }?.name ?: "These"), note.value,
+                    { fetchAndInstall(Requests.fetch(missing.system), "Dolphin") },
+                ) { wanted.value = null }
+                updating.value && release != null -> GetApp(
+                    updateOffer(release), note.value, { fetchAndInstall(Requests.fetchSelf(), "the update") },
+                ) { updating.value = false }
+                else -> App(state.value, look.value, allowed.value, ::play, ::retry, ::choose, ::allow) {
+                    note.value = ""
+                    updating.value = true
+                }
+            }
         }
         // Asked once, at first start: without it only RetroTV's own folder is read.
         if (savedInstanceState == null && !allowed.value) allow()
@@ -145,7 +161,14 @@ class MainActivity : ComponentActivity() {
         val reply = ask(Requests.update())
         if (reply.error != null) return
         settings.edit().putLong("checked", now).apply()
-        if (state.value.ready) state.value = state.value.copy(systems = reply.systems, games = reply.games, libraries = reply.libraries)
+        // Remembered: the check is weekly, and the offer should stay until the update is installed.
+        reply.release?.let { settings.edit().putString("release", it).apply() }
+        if (state.value.ready) {
+            state.value = state.value.copy(
+                systems = reply.systems, games = reply.games, libraries = reply.libraries,
+                release = offered(settings.getString("release", null), version),
+            )
+        }
     }
 
     private fun getEmulators(from: Reply) {
@@ -159,7 +182,10 @@ class MainActivity : ComponentActivity() {
         }
         // The user may have allowed storage, or plugged a drive in, while the emulators were downloading.
         ask(Requests.state(volumes(this), playerApps(this))).takeIf { it.error == null }?.let { latest = it }
-        state.value = HomeState(latest.systems, latest.games, latest.libraries, null, problem ?: "Version $version", ready = true)
+        state.value = HomeState(
+            latest.systems, latest.games, latest.libraries, null, problem ?: "Version $version", ready = true,
+            release = offered(getSharedPreferences("settings", MODE_PRIVATE).getString("release", null), version),
+        )
     }
 
     /** Tries again for the emulators that did not arrive, say because the box was offline. */
@@ -179,22 +205,21 @@ class MainActivity : ComponentActivity() {
 
     private fun allow() = requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 1)
 
-    /** Downloads Dolphin and hands it to Android, which asks the user. The screen has said what to press. */
-    private fun getApp() {
-        val game = wanted.value ?: return
+    /** Downloads an installer file and hands it to Android, which asks the user. The screen has said what to press. */
+    private fun fetchAndInstall(request: String, name: String) {
         if (fetching) return
         if (!mayInstall(this) && openInstallSetting(this)) return
         fetching = true
-        note.value = "Downloading Dolphin…"
+        note.value = "Downloading $name…"
         thread {
-            val reply = ask(Requests.fetch(game.system))
+            val reply = ask(request)
             val apk = reply.apk
             note.value = when {
                 reply.error != null -> reply.error
                 apk == null -> Reply.BROKEN
                 else -> runCatching { install(this, File(apk)) }.fold({ "" }, {
                     Log.e("RetroTV", "install failed", it)
-                    "Android wouldn't install Dolphin."
+                    "Android wouldn't install $name."
                 })
             }
             fetching = false
@@ -255,15 +280,18 @@ fun lines(systems: List<GameSystem>, games: List<Game>): List<Line> =
 @Composable
 fun App(
     state: HomeState, look: Look, allowed: Boolean,
-    play: (Game) -> Unit, retry: () -> Unit, choose: (Look) -> Unit, allow: () -> Unit,
+    play: (Game) -> Unit, retry: () -> Unit, choose: (Look) -> Unit, allow: () -> Unit, update: () -> Unit,
 ) {
     var settings by remember { mutableStateOf(false) }
     if (settings) Settings(state, look, allowed, choose, allow) { settings = false }
-    else Home(state, play, retry) { settings = true }
+    else Home(state, play, retry, update) { settings = true }
 }
 
+/** The remembered newer version, unless this is already it (the update was installed). */
+fun offered(remembered: String?, version: String): String? = remembered?.takeIf { it.isNotEmpty() && it != version }
+
 @Composable
-fun Home(state: HomeState, play: (Game) -> Unit, retry: () -> Unit, settings: () -> Unit) {
+fun Home(state: HomeState, play: (Game) -> Unit, retry: () -> Unit, update: () -> Unit, settings: () -> Unit) {
     val pixel = pixelFont()
     Column(
         Modifier.fillMaxSize().background(night).padding(horizontal = 64.dp, vertical = 36.dp),
@@ -277,6 +305,7 @@ fun Home(state: HomeState, play: (Game) -> Unit, retry: () -> Unit, settings: ()
             Row(Modifier.align(Alignment.CenterEnd)) {
                 // Shown when an emulator did not arrive, say because the box was offline.
                 if (state.ready && state.systems.any { !it.installed && it.app == null }) MenuRow("TRY AGAIN", false, family = pixel, onClick = retry)
+                if (state.ready && state.release != null) MenuRow("UPDATE", false, family = pixel, onClick = update)
                 MenuRow("SETTINGS", state.games.isEmpty(), family = pixel, onClick = settings)
             }
         }
