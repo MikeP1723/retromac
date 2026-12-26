@@ -179,9 +179,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      # Unpacked outside the checkout, so nothing in it can take the place of the signing script.
       - uses: actions/download-artifact@v4
         with:
           name: retrotv-unsigned
+          path: ${{ runner.temp }}/unsigned
       - name: Sign
         env:
           KEYSTORE_BASE64: ${{ secrets.RETROTV_KEYSTORE_BASE64 }}
@@ -191,9 +193,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$KEYSTORE_BASE64" ]; then echo "No RetroTV signing key in this repository's secrets: nothing to publish."; exit 0; fi
+          apk="$RUNNER_TEMP/unsigned/app-release-unsigned.apk"
+          [ -f "$apk" ] && [ ! -L "$apk" ] || { echo "The build left no APK to sign."; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           mkdir -p retrotv-release
-          RETROTV_KEYSTORE="$RUNNER_TEMP/release.jks" bash tv/scripts/sign.sh app-release-unsigned.apk retrotv-release/RetroTV.apk
+          RETROTV_KEYSTORE="$RUNNER_TEMP/release.jks" bash tv/scripts/sign.sh "$apk" retrotv-release/RetroTV.apk
           rm "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@v4
         if: hashFiles('retrotv-release/RetroTV.apk') != ''
