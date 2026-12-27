@@ -101,7 +101,10 @@ fun dolphinOffer(console: String) = InstallOffer(
     "DOLPHIN",
     "$console games are played by Dolphin, a separate free app. RetroTV downloads it from dolphin-emu.org " +
         "and Android installs it. Android will ask you two things:",
-    "Get Dolphin", installSteps("Get Dolphin", "Done"),
+    "Get Dolphin",
+    // Dolphin swaps discs itself only with this switched on, and only Dolphin can switch it.
+    installSteps("Get Dolphin", "Done") + "For games on more than one disc: in Dolphin, open Settings, Config, General and " +
+        "switch on \"Change Discs Automatically\".",
 )
 
 fun updateOffer(version: String) = InstallOffer(

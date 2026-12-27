@@ -191,5 +191,7 @@ class ReplyTest {
         assertEquals("Update RetroTV", updateOffer("0.12.0").button)
         assertEquals(true, updateOffer("0.12.0").steps[2].endsWith("choose Open."))
         assertEquals(true, dolphinOffer("Wii").about.startsWith("Wii games are played by Dolphin"))
+        assertEquals(true, dolphinOffer("Wii").steps.last().contains("Change Discs Automatically"))
+        assertEquals(3, updateOffer("0.12.0").steps.size)
     }
 }
