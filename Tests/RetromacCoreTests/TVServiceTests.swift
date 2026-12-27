@@ -156,6 +156,22 @@ import Testing
     let games = service.games(in: [library])
     #expect(games.map(\.name) == ["Melee"] && games[0].system == .gc && games[0].core == nil)
     #expect(games[0].app == "org.dolphinemu.dolphinemu" && games[0].file.path.hasSuffix("/Library/gc/Melee.rvz"))
+    #expect(games[0].discs.isEmpty)
+
+    // A game on several discs is one entry, with its discs in order: named by "(Disc 2)", or by a playlist.
+    let extra = ["Tales (USA) (Disc 2).rvz", "Tales (USA) (Disc 1).rvz", "Tales (USA) (Disc 1).iso", "Lone (Disc 1).iso",
+                 "Gear.m3u", "gear-a.iso", "gear-b.iso", "Empty.m3u"]
+    for name in extra {
+        let text = name == "Gear.m3u" ? "# both discs\r\ngear-b.iso\n\ngear-a.iso\nmissing.iso\n" : name == "Empty.m3u" ? "gone.iso\n" : "disc"
+        try Data(text.utf8).write(to: library.appending(path: "gc/\(name)"))
+    }
+    let sets = service.games(in: [library])
+    #expect(sets.map(\.name) == ["Gear", "Lone (Disc 1)", "Melee", "Tales (USA)"])
+    #expect(sets[0].discs.map(\.lastPathComponent) == ["gear-b.iso", "gear-a.iso"] && sets[0].file.lastPathComponent == "gear-b.iso")
+    #expect(sets[1].discs.isEmpty && sets[1].file.lastPathComponent == "Lone (Disc 1).iso")
+    #expect(sets[3].discs.map(\.lastPathComponent) == ["Tales (USA) (Disc 1).iso", "Tales (USA) (Disc 2).rvz"])
+    #expect(sets[3].file == sets[3].discs[0])
+    for name in extra { try FileManager.default.removeItem(at: library.appending(path: "gc/\(name)")) }
 
     // The installer file is refused unless it is the one the manifest names.
     let wrong = home.appending(path: "wrong.apk"), right = home.appending(path: "right.apk")

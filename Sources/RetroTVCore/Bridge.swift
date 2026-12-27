@@ -155,7 +155,9 @@ private func games() -> [[String: Any]] {
         var out = ["system": game.system.rawValue, "name": game.name, "path": game.file.path]
         if let core = game.core { out["core"] = core.path }
         if let app = game.app { out["app"] = app }
-        return out
+        var reply: [String: Any] = out
+        if !game.discs.isEmpty { reply["discs"] = game.discs.map(\.path) }
+        return reply
     }
 }
 

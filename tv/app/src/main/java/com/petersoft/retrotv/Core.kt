@@ -20,7 +20,11 @@ const val DOLPHIN = "org.dolphinemu.dolphinemu"
 data class GameSystem(val id: String, val name: String, val installed: Boolean, val core: String?, val app: String? = null)
 
 /** A game in the library, with the emulator file that plays it, or the app that does. */
-data class Game(val system: String, val name: String, val path: String, val core: String?, val app: String? = null)
+/** `discs` is every disc of a multi-disc game a separate app plays, in order; empty for any other game. */
+data class Game(
+    val system: String, val name: String, val path: String, val core: String?, val app: String? = null,
+    val discs: List<String> = emptyList(),
+)
 
 /** The core's answer: the consoles and games, or what to tell the user. */
 data class Reply(
@@ -56,6 +60,7 @@ data class Reply(
                 Game(
                     game.getString("system"), game.getString("name"), game.getString("path"),
                     if (game.has("core")) game.getString("core") else null, if (game.has("app")) game.getString("app") else null,
+                    game.optJSONArray("discs")?.let { discs -> (0 until discs.length()).map(discs::getString) } ?: emptyList(),
                 )
             }
             val folders = json.optJSONArray("libraries")

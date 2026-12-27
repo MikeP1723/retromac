@@ -174,6 +174,49 @@ public struct TVService: Sendable {
         public var core: URL?
         /// That app's package name. The game is listed even before the app is installed.
         public var app: String? = nil
+        /// Every disc of a multi-disc game a separate app plays, in order; `file` is the first. Empty otherwise.
+        public var discs: [URL] = []
+    }
+
+    /// One entry per game among a separate app's `files`: the discs of a multi-disc game become one, in
+    /// order. They are named by a playlist (`Game.m3u`, one file name a line), or else by "(Disc 2)" in
+    /// their own names. The app is handed the discs themselves: it cannot follow a playlist it is lent.
+    static func discGames(_ files: [URL]) -> [(name: String, discs: [URL])] {
+        let fm = FileManager.default
+        var games: [(name: String, discs: [URL])] = [], listed: Set<String> = []
+        for playlist in files where playlist.pathExtension.lowercased() == "m3u" {
+            guard let size = try? playlist.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 65536,
+                  let text = try? String(contentsOf: playlist, encoding: .utf8) else { continue }
+            let folder = playlist.deletingLastPathComponent()
+            let discs = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && !$0.hasPrefix("#") }
+                .map { folder.appending(path: $0).standardizedFileURL }
+                .filter { var directory: ObjCBool = false; return fm.fileExists(atPath: $0.path, isDirectory: &directory) && !directory.boolValue }
+            guard !discs.isEmpty else { continue }
+            listed.formUnion(discs.map(\.path))
+            games.append((playlist.deletingPathExtension().lastPathComponent, discs))
+        }
+        var sets: [String: [Int: URL]] = [:], single: [URL] = []
+        for file in files where file.pathExtension.lowercased() != "m3u" && !listed.contains(file.standardizedFileURL.path) {
+            let stem = file.deletingPathExtension().lastPathComponent
+            if let match = stem.firstMatch(of: /\s*\(Disc (\d+)\)/.ignoresCase()), let number = Int(match.1) {
+                let base = stem.replacingCharacters(in: match.range, with: "").trimmingCharacters(in: .whitespaces)
+                if !base.isEmpty {
+                    // The same disc kept in two formats is one disc.
+                    if sets[base]?[number] == nil { sets[base, default: [:]][number] = file }
+                    continue
+                }
+            }
+            single.append(file)
+        }
+        for (base, discs) in sets {
+            if discs.count >= 2 {
+                games.append((base, discs.keys.sorted().map { discs[$0]! }))
+            } else {
+                single.append(contentsOf: discs.values)
+            }
+        }
+        return games + single.map { ($0.deletingPathExtension().lastPathComponent, [$0]) }
     }
 
     /// Makes a folder per console in `library`, so there is somewhere to copy games to.
@@ -205,8 +248,13 @@ public struct TVService: Sendable {
     public func games(in libraries: [URL]) -> [Game] {
         systems().flatMap { system -> [Game] in
             guard system.core != nil || system.app != nil else { return [] }
-            return libraries.flatMap { LibraryStats.games(in: $0.appending(path: system.id.rawValue)) }
-                .map { Game(system: system.id, name: $0.deletingPathExtension().lastPathComponent, file: $0, core: system.core, app: system.app) }
+            let found = libraries.map { LibraryStats.games(in: $0.appending(path: system.id.rawValue)).sorted { $0.path < $1.path } }
+            let games = system.app == nil
+                ? found.joined().map { Game(system: system.id, name: $0.deletingPathExtension().lastPathComponent, file: $0, core: system.core) }
+                : found.flatMap(Self.discGames).map {
+                    Game(system: system.id, name: $0.name, file: $0.discs[0], app: system.app, discs: $0.discs.count > 1 ? $0.discs : [])
+                }
+            return games
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         }
     }

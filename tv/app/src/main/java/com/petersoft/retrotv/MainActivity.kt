@@ -228,13 +228,15 @@ class MainActivity : ComponentActivity() {
 
     private fun play(game: Game) {
         if (game.app != null) {
-            val file = (listOf(library(this)) + volumes(this).map(::File)).firstNotNullOfOrNull { inside(game.path, it) }
+            // Every disc of the game, each checked to be on storage RetroTV reads games from.
+            val places = listOf(library(this)) + volumes(this).map(::File)
+            val files = game.discs.ifEmpty { listOf(game.path) }.map { disc -> places.firstNotNullOfOrNull { inside(disc, it) } }
             when {
                 state.value.systems.none { it.id == game.system && it.installed } -> {
                     note.value = ""
                     wanted.value = game
                 }
-                file == null || !playInApp(this, game, file) -> state.value = state.value.copy(message = "Dolphin couldn't start that game.")
+                null in files || !playInApp(this, game, files.filterNotNull()) -> state.value = state.value.copy(message = "Dolphin couldn't start that game.")
             }
             return
         }

@@ -165,6 +165,9 @@ class ReplyTest {
         val reply = Reply.parse("""{"ok":true,"systems":[$nes,$gc],"games":[$game],"apk":"/data/downloads/dolphin-2609.apk"}""")
         assertEquals(GameSystem("gc", "GameCube", false, null, DOLPHIN), reply.systems[1])
         assertEquals(listOf(Game("gc", "Melee", "/storage/1A2B-3C4D/gc/Melee.rvz", null, DOLPHIN)), reply.games)
+        val set = """{"system":"gc","name":"Tales","path":"/s/gc/Tales (Disc 1).rvz","app":"$DOLPHIN","discs":["/s/gc/Tales (Disc 1).rvz","/s/gc/Tales (Disc 2).rvz"]}"""
+        val discs = Reply.parse("""{"ok":true,"systems":[$nes,$gc],"games":[$set]}""").games[0].discs
+        assertEquals(listOf("/s/gc/Tales (Disc 1).rvz", "/s/gc/Tales (Disc 2).rvz"), discs)
         assertEquals("/data/downloads/dolphin-2609.apk", reply.apk)
         assertEquals(null, Reply.parse("""{"ok":true,"systems":[$nes]}""").apk)
         assertEquals("Needs Dolphin, a separate app. Choose one of its games to get it.", status(reply.systems[1], null))

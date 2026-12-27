@@ -80,16 +80,17 @@ class InstallReceiver : BroadcastReceiver() {
  * Dolphin may not open files on a drive by path. It goes in the intent's clip, which Dolphin looks at
  * first, so the intent itself stays the plain "open this app" one. False if the app would not start.
  */
-fun playInApp(context: Context, game: Game, file: String): Boolean = runCatching {
+fun playInApp(context: Context, game: Game, files: List<String>): Boolean = runCatching {
     val app = game.app ?: return false
     val manager = context.packageManager
     val open = (if (manager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) manager.getLeanbackLaunchIntentForPackage(app) else null)
         ?: manager.getLaunchIntentForPackage(app) ?: return false
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.games", File(file))
+    val uris = files.map { FileProvider.getUriForFile(context, "${context.packageName}.games", File(it)) }
     // A fresh start every time: Dolphin reads the game only as its first screen is created.
     open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    open.clipData = ClipData.newRawUri(game.name, uri)
-    Log.i("RetroTV", "handing $file to $app")
+    // Dolphin starts the first and keeps the rest for when the game asks for its next disc.
+    open.clipData = ClipData.newRawUri(game.name, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+    Log.i("RetroTV", "handing ${files.joinToString(", ")} to $app")
     context.startActivity(open)
 }.onFailure { Log.e("RetroTV", "could not start the app", it) }.isSuccess
 

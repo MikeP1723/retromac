@@ -94,7 +94,9 @@ grep -q "com.petersoft.retrotv/.MainActivity" $out/resumed.txt
 # stands in for a game. It is listed at once; choosing it explains the install, downloads Dolphin's own
 # installer file (checked against the manifest's checksum) and brings up Android's question.
 adb shell mkdir -p /sdcard/Games/gc
-adb shell "head -c 600000 /dev/urandom > /sdcard/Games/gc/Disc.iso"
+# Two discs of one game: one entry in the menu, and both are handed to Dolphin.
+adb shell "head -c 600000 /dev/urandom > '/sdcard/Games/gc/Tale (Disc 1).iso'"
+adb shell "head -c 600000 /dev/urandom > '/sdcard/Games/gc/Tale (Disc 2).iso'"
 # What the user switches on once, under "Install unknown apps".
 adb shell appops set com.petersoft.retrotv REQUEST_INSTALL_PACKAGES allow
 adb shell am force-stop com.petersoft.retrotv
@@ -136,7 +138,7 @@ adb exec-out screencap -p > $out/dolphin-play.png
 adb logcat -d | grep -E "RetroTV *: handing|START .*dolphinemu" | cut -c1-300 | tee $out/dolphin-play.txt
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | tee $out/dolphin-resumed.txt
 # Dolphin's own game screen is in front: it took the game RetroTV lent it (and will say noise is no game).
-grep -q "RetroTV *: handing .*Disc.iso to org.dolphinemu.dolphinemu" $out/dolphin-play.txt && grep -q "org.dolphinemu.dolphinemu/.activities.EmulationActivity" $out/dolphin-resumed.txt || exit 1
+grep -q "RetroTV *: handing .*Tale (Disc 1).iso, .*Tale (Disc 2).iso to org.dolphinemu.dolphinemu" $out/dolphin-play.txt && grep -q "org.dolphinemu.dolphinemu/.activities.EmulationActivity" $out/dolphin-resumed.txt || exit 1
 adb shell am force-stop org.dolphinemu.dolphinemu
 
 # No test games exist for the other consoles, but each core must at least start inside the player: the NES
